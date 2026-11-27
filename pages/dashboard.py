@@ -2,7 +2,7 @@
 
 import re
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
@@ -158,6 +158,8 @@ class DashboardPage(QWidget):
         chart_layout.setVerticalSpacing(12)
         self.charts = {}
         self.short_infos = {}
+        self.freeze_buttons = {}
+        self.frozen_assets = set()
         chart_positions = (('Enfield', 0, 0), (6, 0, 1), (7, 1, 0), (8, 1, 1))
         for asset, row, column in chart_positions:
             panel = QWidget()
@@ -178,6 +180,22 @@ class DashboardPage(QWidget):
             panel_layout = QVBoxLayout(panel)
             panel_layout.setContentsMargins(6, 6, 6, 6)
             label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
+
+            freeze_button = QPushButton("Freeze")
+            freeze_button.setObjectName(f"freezeButton{asset}")
+            freeze_button.setAccessibleName(f"Freeze {label} pane")
+            freeze_button.setCheckable(True)
+            freeze_button.setToolTip(f"Freeze {label} values")
+            freeze_button.toggled.connect(
+                lambda frozen, asset=asset: self._toggle_asset_freeze(
+                    asset, frozen
+                )
+            )
+            self.freeze_buttons[asset] = freeze_button
+            panel_layout.addWidget(
+                freeze_button,
+                alignment=Qt.AlignmentFlag.AlignRight,
+            )
 
             chart_and_info_layout = QHBoxLayout()
             chart_and_info_layout.setContentsMargins(0, 0, 0, 0)
@@ -248,36 +266,41 @@ class DashboardPage(QWidget):
         self.current_index = matching_indices[0]
         self._refresh()
 
+    def _toggle_asset_freeze(self, asset, frozen):
+        freeze_button = self.freeze_buttons[asset]
+        freeze_button.setText("Unfreeze" if frozen else "Freeze")
+
+        if frozen:
+            self.frozen_assets.add(asset)
+            return
+
+        self.frozen_assets.discard(asset)
+        has_readings = not self.data.empty and bool(self.tags)
+        reading = self.data.iloc[self.current_index] if has_readings else None
+        timestamp = (
+            self.data.index[self.current_index]
+            if reading is not None
+            else None
+        )
+        self._refresh_asset(asset, reading, timestamp)
+
     def _refresh(self):
         self.date_status_label.clear()
         has_readings = not self.data.empty and bool(self.tags)
         reading = self.data.iloc[self.current_index] if has_readings else None
-        if reading is not None:
-            timestamp = self.data.index[self.current_index]
+        timestamp = (
+            self.data.index[self.current_index]
+            if reading is not None
+            else None
+        )
+        if timestamp is not None:
             self.date_input.setDate(
                 QDate(timestamp.year, timestamp.month, timestamp.day)
             )
 
-        for asset, chart in self.charts.items():
-            if reading is not None and self.asset_tags[asset]:
-                tags = self.asset_tags[asset]
-                values = reading[tags].tolist()
-                chart.plot_reading(tags, values, timestamp)
-                label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
-                self.short_infos[asset].set_info(
-                    label,
-                    timestamp,
-                    reading[self.asset_channel_tags[asset]].tolist(),
-                    reading.get(self.asset_load_columns[asset]),
-                )
-            else:
-                label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
-                chart.show_empty(f"No numeric readings for {label}.")
-                self.short_infos[asset].set_info(
-                    label,
-                    "No timestamp available",
-                    [],
-                )
+        for asset in self.charts:
+            if asset not in self.frozen_assets:
+                self._refresh_asset(asset, reading, timestamp)
 
         can_step = has_readings
         self.date_input.setEnabled(can_step)
@@ -298,3 +321,24 @@ class DashboardPage(QWidget):
         self.forward_day_button.setEnabled(
             can_step and self.current_index < len(self.data) - 1
         )
+
+    def _refresh_asset(self, asset, reading, timestamp):
+        chart = self.charts[asset]
+        label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
+        if reading is not None and self.asset_tags[asset]:
+            tags = self.asset_tags[asset]
+            values = reading[tags].tolist()
+            chart.plot_reading(tags, values, timestamp)
+            self.short_infos[asset].set_info(
+                label,
+                timestamp,
+                reading[self.asset_channel_tags[asset]].tolist(),
+                reading.get(self.asset_load_columns[asset]),
+            )
+        else:
+            chart.show_empty(f"No numeric readings for {label}.")
+            self.short_infos[asset].set_info(
+                label,
+                "No timestamp available",
+                [],
+            )

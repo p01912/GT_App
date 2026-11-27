@@ -99,18 +99,35 @@ class TestDashboard(unittest.TestCase):
 
         self.assertEqual(page.short_infos[6].channels_value.text(), "2/4")
 
-    def test_freezing_keeps_selected_reading_when_5_min_button_is_clicked(self):
+    def test_freezing_one_pane_and_unfreezing_catches_up(self):
         page = self.make_page(self.sample_data())
         page.backward_button.click()
-        selected_index = page.current_index
-        selected_load = page.short_infos[6].load_value.text()
-        selected_date = page.date_input.date()
+        freeze_button = page.freeze_buttons[6]
+        frozen_load = page.short_infos[6].load_value.text()
+        frozen_timestamp = page.short_infos[6].datetime_value.text()
 
-        page.freeze_button.click()
+        freeze_button.click()
 
-        self.assertTrue(page.is_frozen)
+        self.assertTrue(freeze_button.isChecked())
         page.forward_button.click()
 
-        self.assertEqual(page.current_index, selected_index)
-        self.assertEqual(page.short_infos[6].load_value.text(), selected_load)
-        self.assertEqual(page.date_input.date(), selected_date)
+        self.assertEqual(page.current_index, 2)
+        self.assertEqual(page.short_infos[6].load_value.text(), frozen_load)
+        self.assertEqual(
+            page.short_infos[6].datetime_value.text(),
+            frozen_timestamp,
+        )
+        self.assertEqual(page.short_infos[7].load_value.text(), "203.5 MW")
+        self.assertEqual(
+            page.short_infos[7].datetime_value.text(),
+            "02/01/25 00:00",
+        )
+
+        freeze_button.click()
+
+        self.assertFalse(freeze_button.isChecked())
+        self.assertEqual(page.short_infos[6].load_value.text(), "103.5 MW")
+        self.assertEqual(
+            page.short_infos[6].datetime_value.text(),
+            "02/01/25 00:00",
+        )
