@@ -55,12 +55,12 @@ class Short_Info(QWidget):
         self._metric_layouts.append(metric_layout)
         return value_label
 
-    def set_info(self, asset_name, timestamp, values):
+    def set_info(self, asset_name, timestamp, channel_values, load_value=None):
         """Update the panel for an asset at the current timestamp."""
-        total_signals = len(values)
+        total_signals = len(channel_values)
         available_signals = 0
 
-        for value in values:
+        for value in channel_values:
             try:
                 numeric_value = float(value)
             except (TypeError, ValueError):
@@ -74,7 +74,17 @@ class Short_Info(QWidget):
             else str(timestamp)
         )
         self.unit_value.setText(asset_name)
-        self.load_value.setText("100 MW")
+        try:
+            numeric_load = float(load_value)
+        except (TypeError, ValueError):
+            load_text = "N/A"
+        else:
+            load_text = (
+                f"{numeric_load:.1f} MW"
+                if math.isfinite(numeric_load)
+                else "N/A"
+            )
+        self.load_value.setText(load_text)
         self.channels_value.setText(
             f"{available_signals}/{total_signals}"
         )

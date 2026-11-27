@@ -1,0 +1,99 @@
+"""Helpers for setting up dashboard tests."""
+
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pandas as pd
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QApplication
+
+from pages.dashboard import DashboardPage
+
+
+class TestDashboard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_page(self, data):
+        page = DashboardPage(data)
+
+        def dispose_page():
+            page.close()
+            page.deleteLater()
+            QCoreApplication.sendPostedEvents(
+                None, QEvent.Type.DeferredDelete
+            )
+            self.app.processEvents()
+
+        self.addCleanup(dispose_page)
+        return page
+
+    @staticmethod
+    def sample_data():
+        index = pd.to_datetime(
+            [
+                "2025-01-01 00:00",
+                "2025-01-01 00:05",
+                "2025-01-02 00:00",
+            ]
+        )
+        return pd.DataFrame(
+            {
+                "U6_CT101": [10, 11, 12],
+                "U7_CT101": [20, 21, 22],
+                "U8_CT101": [30, 31, 32],
+                "ENF_CT101": [40, 41, 42],
+                "U6Load": [101, 102, 103.5],
+                "U7Load": [201, 202, 203.5],
+                "U8Load": [301, 302, 303.5],
+                "EnfieldLoad": [401, 402, 403.5],
+            },
+            index=index,
+        )
+
+    def test_load_values_match_the_selected_reading(self):
+        page = self.make_page(self.sample_data())
+        expected_loads = {
+            "Enfield": "403.5 MW",
+            6: "103.5 MW",
+            7: "203.5 MW",
+            8: "303.5 MW",
+        }
+
+        for asset, expected_load in expected_loads.items():
+            with self.subTest(asset=asset):
+                self.assertEqual(
+                    page.short_infos[asset].load_value.text(),
+                    expected_load,
+                )
+
+        page.backward_button.click()
+
+        self.assertEqual(
+            page.short_infos[6].load_value.text(),
+            "102.0 MW",
+        )
+
+    def test_channels_count_valid_nonzero_sensor_readings_only(self):
+        index = pd.to_datetime(["2025-01-01 00:00", "2025-01-01 00:05"])
+        data = pd.DataFrame(
+            {
+                "U6_CT101": [10, 0],
+                "U6_CT102": [0, 5],
+                "U6_CT103": [float("nan"), -1],
+                "U6_CT104": [float("inf"), float("inf")],
+                "U6Load": [500, 220],
+            },
+            index=index,
+        )
+        page = self.make_page(data)
+
+        self.assertEqual(page.short_infos[6].channels_value.text(), "1/4")
+        self.assertEqual(page.short_infos[6].load_value.text(), "220.0 MW")
+
+        page.backward_button.click()
+
+        self.assertEqual(page.short_infos[6].channels_value.text(), "2/4")

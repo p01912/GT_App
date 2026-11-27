@@ -46,6 +46,20 @@ class DashboardPage(QWidget):
             ]
             for asset, pattern in asset_patterns.items()
         }
+        self.asset_channel_tags = {
+            asset: [
+                tag
+                for tag in tags
+                if re.search(r"CT\d+", str(tag), re.IGNORECASE)
+            ]
+            for asset, tags in self.asset_tags.items()
+        }
+        self.asset_load_columns = {
+            "Enfield": "EnfieldLoad",
+            6: "U6Load",
+            7: "U7Load",
+            8: "U8Load",
+        }
         layout = QVBoxLayout(self)
 
         controls_panel = QWidget()
@@ -237,19 +251,25 @@ class DashboardPage(QWidget):
     def _refresh(self):
         self.date_status_label.clear()
         has_readings = not self.data.empty and bool(self.tags)
-        if has_readings:
+        reading = self.data.iloc[self.current_index] if has_readings else None
+        if reading is not None:
             timestamp = self.data.index[self.current_index]
             self.date_input.setDate(
                 QDate(timestamp.year, timestamp.month, timestamp.day)
             )
 
         for asset, chart in self.charts.items():
-            if has_readings and self.asset_tags[asset]:
+            if reading is not None and self.asset_tags[asset]:
                 tags = self.asset_tags[asset]
-                values = self.data[tags].iloc[self.current_index].tolist()
+                values = reading[tags].tolist()
                 chart.plot_reading(tags, values, timestamp)
                 label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
-                self.short_infos[asset].set_info(label, timestamp, values)
+                self.short_infos[asset].set_info(
+                    label,
+                    timestamp,
+                    reading[self.asset_channel_tags[asset]].tolist(),
+                    reading.get(self.asset_load_columns[asset]),
+                )
             else:
                 label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
                 chart.show_empty(f"No numeric readings for {label}.")
