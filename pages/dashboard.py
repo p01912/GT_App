@@ -1,0 +1,280 @@
+"""Dashboard page for browsing PI readings."""
+
+import re
+
+from PySide6.QtCore import QDate
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import (
+    QGraphicsDropShadowEffect,
+    QDateEdit,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from visuals.radar_chart import RadarChart
+from visuals.short_info import Short_Info
+
+
+class DashboardPage(QWidget):
+    """Display tag readings and controls for stepping through timestamps."""
+
+    def __init__(self, data):
+        super().__init__()
+        self.setObjectName("dashboardPage")
+        self.setStyleSheet(
+            "#dashboardPage { background-color: #F2F8FD; }"
+        )
+        self.data = data
+        self.tags = data.select_dtypes(include="number").columns.tolist()
+        self.current_index = max(len(data) - 1, 0)
+        asset_patterns = {
+            unit: rf"(?:^|[^a-z0-9])(?:unit|u)[\s_-]*{unit}(?:$|[^0-9])"
+            for unit in (6, 7, 8)
+        }
+        asset_patterns["Enfield"] = (
+            r"(?:^|[^a-z0-9])(?:uk[\s_-]*)?enf(?:ield)?(?:$|[^a-z0-9])"
+        )
+        self.asset_tags = {
+            asset: [
+                tag
+                for tag in self.tags
+                if re.search(pattern, str(tag), re.IGNORECASE)
+            ]
+            for asset, pattern in asset_patterns.items()
+        }
+        layout = QVBoxLayout(self)
+
+        controls_panel = QWidget()
+        controls_panel.setObjectName("controlsCard")
+        controls_panel.setStyleSheet(
+            "#controlsCard {"
+            " background-color: white;"
+            " border: 1px solid #E1E6ED;"
+            " border-radius: 12px;"
+            "}"
+            "#controlsCard QLabel {"
+            " color: #003DA5;"
+            " font-weight: bold;"
+            "}"
+            "#controlsCard QPushButton {"
+            " color: #003DA5;"
+            " background-color: #EAF2FC;"
+            " border: 1px solid #BDD2ED;"
+            " border-radius: 6px;"
+            " padding: 5px 8px;"
+            " font-weight: bold;"
+            "}"
+            "#controlsCard QPushButton:hover {"
+            " background-color: #DCEAFF;"
+            "}"
+            "#controlsCard QPushButton:disabled {"
+            " color: #8EA9C9;"
+            " background-color: #F3F7FC;"
+            "}"
+            "#controlsCard QDateEdit {"
+            " color: #003DA5;"
+            " background-color: white;"
+            " border: 1px solid #BDD2ED;"
+            " border-radius: 6px;"
+            " padding: 5px;"
+            " font-weight: bold;"
+            "}"
+        )
+        controls_shadow = QGraphicsDropShadowEffect(controls_panel)
+        controls_shadow.setBlurRadius(16)
+        controls_shadow.setOffset(0, 3)
+        controls_shadow.setColor(QColor(0, 0, 0, 38))
+        controls_panel.setGraphicsEffect(controls_shadow)
+
+        button_layout = QHBoxLayout(controls_panel)
+        button_layout.setContentsMargins(14, 10, 14, 10)
+        button_layout.setSpacing(14)
+
+        step_controls = QVBoxLayout()
+        step_controls.setSpacing(4)
+        step_controls.addWidget(QLabel("Step back/forward"))
+        step_button_layout = QHBoxLayout()
+        step_button_layout.setSpacing(12)
+        self.backward_button, self.forward_button = self._add_step_control(
+            step_button_layout, "5 min", -1, 1
+        )
+        self.backward_hour_button, self.forward_hour_button = self._add_step_control(
+            step_button_layout, "1 hour", -12, 12
+        )
+        self.backward_day_button, self.forward_day_button = self._add_step_control(
+            step_button_layout, "1 day", -288, 288
+        )
+        step_controls.addLayout(step_button_layout)
+        button_layout.addLayout(step_controls)
+
+        date_controls = QVBoxLayout()
+        date_controls.setSpacing(4)
+        date_controls.addWidget(QLabel("Jump to day"))
+        date_input_layout = QHBoxLayout()
+        self.date_input = QDateEdit()
+        self.date_input.setCalendarPopup(True)
+        self.date_input.setDisplayFormat("dd/MM/yyyy")
+        if not data.empty:
+            initial_date = data.index[self.current_index]
+            self.date_input.setDate(
+                QDate(initial_date.year, initial_date.month, initial_date.day)
+            )
+        self.jump_button = QPushButton("Jump")
+        self.jump_button.clicked.connect(self._jump_to_day)
+        date_input_layout.addWidget(self.date_input)
+        date_input_layout.addWidget(self.jump_button)
+        date_controls.addLayout(date_input_layout)
+        self.date_status_label = QLabel()
+        date_controls.addWidget(self.date_status_label)
+        button_layout.addLayout(date_controls)
+
+        controls_row = QHBoxLayout()
+        controls_row.addStretch()
+        controls_row.addWidget(controls_panel)
+        controls_row.addStretch()
+        layout.addLayout(controls_row)
+
+        chart_layout = QGridLayout()
+        chart_layout.setContentsMargins(4, 4, 4, 4)
+        chart_layout.setHorizontalSpacing(12)
+        chart_layout.setVerticalSpacing(12)
+        self.charts = {}
+        self.short_infos = {}
+        chart_positions = (('Enfield', 0, 0), (6, 0, 1), (7, 1, 0), (8, 1, 1))
+        for asset, row, column in chart_positions:
+            panel = QWidget()
+            panel.setObjectName("radarCard")
+            panel.setStyleSheet(
+                "#radarCard {"
+                " background-color: white;"
+                " border: 1px solid #e1e6ed;"
+                " border-radius: 12px;"
+                "}"
+            )
+            shadow = QGraphicsDropShadowEffect(panel)
+            shadow.setBlurRadius(16)
+            shadow.setOffset(0, 3)
+            shadow.setColor(QColor(0, 0, 0, 38))
+            panel.setGraphicsEffect(shadow)
+
+            panel_layout = QVBoxLayout(panel)
+            panel_layout.setContentsMargins(6, 6, 6, 6)
+            label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
+
+            chart_and_info_layout = QHBoxLayout()
+            chart_and_info_layout.setContentsMargins(0, 0, 0, 0)
+            chart_and_info_layout.setSpacing(4)
+            chart = RadarChart(label)
+            short_info = Short_Info()
+            short_info.setMinimumWidth(150)
+
+            chart_and_info_layout.addWidget(chart, 4)
+            chart_and_info_layout.addWidget(short_info, 1)
+            panel_layout.addLayout(chart_and_info_layout)
+
+            chart_layout.addWidget(panel, row, column)
+            self.charts[asset] = chart
+            self.short_infos[asset] = short_info
+
+        layout.addLayout(chart_layout)
+        self._refresh()
+
+    def _add_step_control(self, layout, label, backward_step, forward_step):
+        control = QWidget()
+        control_layout = QHBoxLayout(control)
+        control_layout.setContentsMargins(0, 0, 0, 0)
+        control_layout.setSpacing(2)
+
+        backward_button = self._add_step_button(
+            control_layout, "←", backward_step
+        )
+        backward_button.setToolTip(f"Back {label}")
+        backward_button.setAccessibleName(f"Back {label}")
+        control_layout.addWidget(QLabel(label))
+        forward_button = self._add_step_button(
+            control_layout, "→", forward_step
+        )
+        forward_button.setToolTip(f"Forward {label}")
+        forward_button.setAccessibleName(f"Forward {label}")
+
+        layout.addWidget(control)
+        return backward_button, forward_button
+
+    def _add_step_button(self, layout, text, step):
+        button = QPushButton(text)
+        button.clicked.connect(lambda: self._change_step(step))
+        layout.addWidget(button)
+        return button
+
+    def _change_step(self, step):
+        self.current_index = max(
+            0, min(len(self.data) - 1, self.current_index + step)
+        )
+        self._refresh()
+
+    def _jump_to_day(self):
+        selected_date = (
+            self.date_input.date().year(),
+            self.date_input.date().month(),
+            self.date_input.date().day(),
+        )
+        matching_indices = [
+            index
+            for index, timestamp in enumerate(self.data.index)
+            if (timestamp.year, timestamp.month, timestamp.day) == selected_date
+        ]
+        if not matching_indices:
+            self.date_status_label.setText("No readings for this day.")
+            return
+
+        self.current_index = matching_indices[0]
+        self._refresh()
+
+    def _refresh(self):
+        self.date_status_label.clear()
+        has_readings = not self.data.empty and bool(self.tags)
+        if has_readings:
+            timestamp = self.data.index[self.current_index]
+            self.date_input.setDate(
+                QDate(timestamp.year, timestamp.month, timestamp.day)
+            )
+
+        for asset, chart in self.charts.items():
+            if has_readings and self.asset_tags[asset]:
+                tags = self.asset_tags[asset]
+                values = self.data[tags].iloc[self.current_index].tolist()
+                chart.plot_reading(tags, values, timestamp)
+                label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
+                self.short_infos[asset].set_info(label, timestamp, values)
+            else:
+                label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
+                chart.show_empty(f"No numeric readings for {label}.")
+                self.short_infos[asset].set_info(
+                    label,
+                    "No timestamp available",
+                    [],
+                )
+
+        can_step = has_readings
+        self.date_input.setEnabled(can_step)
+        self.jump_button.setEnabled(can_step)
+        self.backward_day_button.setEnabled(
+            can_step and self.current_index > 0
+        )
+        self.backward_hour_button.setEnabled(
+            can_step and self.current_index > 0
+        )
+        self.backward_button.setEnabled(can_step and self.current_index > 0)
+        self.forward_button.setEnabled(
+            can_step and self.current_index < len(self.data) - 1
+        )
+        self.forward_hour_button.setEnabled(
+            can_step and self.current_index < len(self.data) - 1
+        )
+        self.forward_day_button.setEnabled(
+            can_step and self.current_index < len(self.data) - 1
+        )

@@ -1,0 +1,1 @@
+"""Gas turbine monitoring application."""
