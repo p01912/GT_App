@@ -20,8 +20,8 @@ from pages.dashboard import DashboardPage
 from pathlib import Path
 import os
 
-log_dir = Path(os.environ['LOCALAPPDATA']) / 'GT_App' / 'Logs'
-logging.basicConfig(filename="LOGINFO", level=logging.INFO, format = '%(asctime)s %(levelname)s %(message)s')
+log_dir = Path(os.environ['LOCALAPPDATA'])/ 'Logs'/'LOGINFO'
+logging.basicConfig(filename=log_dir, level=logging.INFO, format = '%(asctime)s %(levelname)s %(message)s')
 
 def main():
     app = QApplication(sys.argv)

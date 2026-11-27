@@ -77,6 +77,28 @@ class TestDashboard(unittest.TestCase):
             "102.0 MW",
         )
 
+    def test_radar_diagrams_plot_sensor_channels_but_not_load(self):
+        page = self.make_page(self.sample_data())
+        expected_channel_values = {
+            "Enfield": 42,
+            6: 12,
+            7: 22,
+            8: 32,
+        }
+
+        for asset, expected_value in expected_channel_values.items():
+            with self.subTest(asset=asset):
+                chart = page.charts[asset]
+                labels = [
+                    label.get_text()
+                    for label in chart.axes.get_xticklabels()
+                ]
+                self.assertEqual(labels, ["CT101"])
+                self.assertEqual(
+                    chart.axes.lines[0].get_ydata().tolist(),
+                    [expected_value, expected_value],
+                )
+
     def test_channels_count_valid_nonzero_sensor_readings_only(self):
         index = pd.to_datetime(["2025-01-01 00:00", "2025-01-01 00:05"])
         data = pd.DataFrame(

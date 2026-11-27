@@ -325,18 +325,23 @@ class DashboardPage(QWidget):
     def _refresh_asset(self, asset, reading, timestamp):
         chart = self.charts[asset]
         label = "Enfield" if asset == "Enfield" else f"Unit {asset}"
-        if reading is not None and self.asset_tags[asset]:
-            tags = self.asset_tags[asset]
-            values = reading[tags].tolist()
-            chart.plot_reading(tags, values, timestamp)
+        if reading is not None:
+            channel_tags = self.asset_channel_tags[asset]
+            if channel_tags:
+                channel_values = reading[channel_tags].tolist()
+                chart.plot_reading(channel_tags, channel_values, timestamp)
+            else:
+                chart.show_empty(
+                    f"No sensor-channel readings for {label}."
+                )
             self.short_infos[asset].set_info(
                 label,
                 timestamp,
-                reading[self.asset_channel_tags[asset]].tolist(),
+                reading[channel_tags].tolist(),
                 reading.get(self.asset_load_columns[asset]),
             )
         else:
-            chart.show_empty(f"No numeric readings for {label}.")
+            chart.show_empty(f"No sensor-channel readings for {label}.")
             self.short_infos[asset].set_info(
                 label,
                 "No timestamp available",
