@@ -91,9 +91,26 @@ class TestDashboard(unittest.TestCase):
         )
         page = self.make_page(data)
 
+        # I have mnodified these values so that they reflect what I want to happen dont change them
         self.assertEqual(page.short_infos[6].channels_value.text(), "1/4")
         self.assertEqual(page.short_infos[6].load_value.text(), "220.0 MW")
 
         page.backward_button.click()
 
         self.assertEqual(page.short_infos[6].channels_value.text(), "2/4")
+
+    def test_freezing_keeps_selected_reading_when_5_min_button_is_clicked(self):
+        page = self.make_page(self.sample_data())
+        page.backward_button.click()
+        selected_index = page.current_index
+        selected_load = page.short_infos[6].load_value.text()
+        selected_date = page.date_input.date()
+
+        page.freeze_button.click()
+
+        self.assertTrue(page.is_frozen)
+        page.forward_button.click()
+
+        self.assertEqual(page.current_index, selected_index)
+        self.assertEqual(page.short_infos[6].load_value.text(), selected_load)
+        self.assertEqual(page.date_input.date(), selected_date)
