@@ -20,7 +20,7 @@ from pages.dashboard import DashboardPage
 from pathlib import Path
 import os
 
-log_dir = Path(os.environ['LOCALAPPDATA'])/ 'Logs'/'LOGINFO'
+log_dir = Path(__file__).parent/ 'Logs'/'LOGINFO'
 logging.basicConfig(filename=log_dir, level=logging.INFO, format = '%(asctime)s %(levelname)s %(message)s')
 
 def main():
