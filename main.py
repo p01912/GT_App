@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 
 from pages.dashboard import DashboardPage
 from pages.temperature_playback import TemperaturePlaybackPage
+from pages.comparison import ComparisonPage
 from pathlib import Path
 import os
 
@@ -63,6 +64,7 @@ def main():
     page_stack = QStackedWidget()
     page_stack.addWidget(DashboardPage(data))
     page_stack.addWidget(TemperaturePlaybackPage(data))
+    page_stack.addWidget(ComparisonPage(data))
 
     sidebar = QWidget()
     sidebar.setObjectName("navigationSidebar")
@@ -83,7 +85,7 @@ def main():
     sidebar_layout.setSpacing(6)
     navigation_group = QButtonGroup(sidebar)
     navigation_group.setExclusive(True)
-    for page_index, label in enumerate(("Dashboard", "Temperature Playback")):
+    for page_index, label in enumerate(("Dashboard", "Temperature Playback", "Comparison")):
         button = QPushButton(label)
         button.setCheckable(True)
         button.setChecked(page_index == 0)

@@ -2,6 +2,7 @@
 
 import math
 import re
+import itertools
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
@@ -75,5 +76,67 @@ class RadarChart(FigureCanvasQTAgg):
         self.axes.set_xticks(angles)
         self.axes.set_xticklabels(valid_labels, fontsize=8)
         self.axes.set_rlabel_position(0)
+        self.figure.tight_layout()
+        self.draw_idle()
+
+    def plot_series(self, labels, series_values):
+        """Plot several named label/value series on the same polar chart."""
+        valid_labels = []
+        for label in labels:
+            label = str(label)
+            ct_label = re.search(r"CT\d+", label, re.IGNORECASE)
+            if ct_label:
+                valid_labels.append(ct_label.group().upper())
+            else:
+                valid_labels.append(re.split(r"[-_]", label)[-1])
+
+        self.axes.clear()
+        if not valid_labels:
+            self.show_empty("No numeric readings to display.")
+            return
+
+        angles = [
+            index * 2 * math.pi / len(valid_labels)
+            for index in range(len(valid_labels))
+        ]
+        closed_angles = angles + angles[:1]
+        colors = itertools.cycle(
+            ("#003DA5", "#00A5A8", "#F39C12", "#D55E00",
+             "#7A68B5", "#2CA02C", "#C44E52", "#17A2B8")
+        )
+
+        for name, values in series_values:
+            valid_values = []
+            for value in values:
+                try:
+                    numeric_value = float(value)
+                except (TypeError, ValueError):
+                    numeric_value = float("nan")
+                valid_values.append(numeric_value)
+            closed_values = valid_values + valid_values[:1]
+            color = next(colors)
+            self.axes.plot(
+                closed_angles,
+                closed_values,
+                marker="o",
+                linewidth=2,
+                label=name,
+                color=color,
+            )
+            self.axes.fill(
+                closed_angles,
+                closed_values,
+                alpha=0.10,
+                color=color,
+            )
+
+        self.axes.set_xticks(angles)
+        self.axes.set_xticklabels(valid_labels, fontsize=8)
+        self.axes.set_rlabel_position(0)
+        self.axes.legend(
+            loc="upper right",
+            bbox_to_anchor=(1.25, 1.12),
+            fontsize=8,
+        )
         self.figure.tight_layout()
         self.draw_idle()

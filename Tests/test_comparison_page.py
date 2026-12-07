@@ -38,6 +38,54 @@ class TestComparisonPage(unittest.TestCase):
             {
                 "U6Load": [100.0, 105.0, 110.0],
                 "U7Load": [80.0, 82.5, 85.0],
+                "U6_CT101": [10.0, 20.0, 30.0],
+                "U6_CT102": [15.0, 25.0, 35.0],
+                "U7_CT101": [40.0, 50.0, 60.0],
+                "U7_CT102": [45.0, 55.0, 65.0],
             },
             index=index,
         )
+
+    def test_exact_time_and_average_series_can_be_added(self):
+        page = self.make_page()
+        page.name_input.setText("Exact U6")
+        page.unit_selector.setCurrentText("Unit 6")
+        page.mode_selector.setCurrentText("Exact time")
+        page.timestamp_input.setDateTime(
+            page._as_qdatetime(pd.Timestamp("2025-01-01 00:05:00"))
+        )
+        page.add_button.click()
+
+        self.assertEqual(len(page.series), 1)
+        self.assertEqual(page.series[0]["values"], [20.0, 25.0])
+        self.assertIn("Exact U6", page.series_list.item(0).text())
+
+        page.name_input.setText("Average U7")
+        page.unit_selector.setCurrentText("Unit 7")
+        page.mode_selector.setCurrentText("Average range")
+        page.start_time_input.setDateTime(
+            page._as_qdatetime(pd.Timestamp("2025-01-01 00:00:00"))
+        )
+        page.end_time_input.setDateTime(
+            page._as_qdatetime(pd.Timestamp("2025-01-01 00:10:00"))
+        )
+        page.add_button.click()
+
+        self.assertEqual(len(page.series), 2)
+        self.assertEqual(page.series[1]["values"], [50.0, 55.0])
+
+    def test_remove_series_updates_chart_and_enforces_limit(self):
+        page = self.make_page()
+        page.name_input.setText("U6")
+        page.unit_selector.setCurrentText("Unit 6")
+
+        for index in range(9):
+            page.name_input.setText(f"U6 {index + 1}")
+            page.add_button.click()
+
+        self.assertEqual(len(page.series), 8)
+        self.assertIn("maximum", page.status_label.text())
+
+        page.series_list.setCurrentRow(0)
+        page.remove_button.click()
+        self.assertEqual(len(page.series), 7)

@@ -61,6 +61,8 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
             page._as_qdatetime(pd.Timestamp(end))
         )
 
+    # Check that Unit 7's chart and info update per frame and playback reaches
+    # the last reading in the selected range.
     def test_playback_shows_selected_unit_and_finishes_at_range_end(self):
         page = self.make_page()
         page.unit_selector.setCurrentText("Unit 7")
@@ -108,6 +110,8 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         self.assertFalse(page.timer.isActive())
         self.assertIn("Playback complete", page.status_label.text())
 
+    # A start time after the end time should show an error and leave playback
+    # stopped.
     def test_reversed_time_range_reports_an_error_without_playing(self):
         page = self.make_page()
         self.set_range(
@@ -121,6 +125,8 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         self.assertIn("Start time must be earlier", page.status_label.text())
         self.assertFalse(page.timer.isActive())
 
+    # Pause stops the timer, Play resumes it, and Restart resets playback to
+    # the first reading.
     def test_pause_resume_and_restart_controls(self):
         page = self.make_page()
 
@@ -137,6 +143,7 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         self.assertEqual(page.current_frame_index, 0)
         self.assertEqual(page.elapsed_before_pause_ms, 0)
 
+    # Exporting a short sample should produce a non-empty MP4 without encoder errors.
     def test_mp4_export_creates_a_video_file(self):
         index = pd.to_datetime(
             [
