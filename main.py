@@ -28,13 +28,26 @@ import os
 log_dir = r'c:\Users\P01912\OneDrive - Uniper SE\Projects\GTPyApp\logs.log'
 logging.basicConfig(filename=log_dir, level=logging.INFO, format = '%(asctime)s %(levelname)s %(message)s')
 
+
+def app_resource_path(relative_path):
+    """Resolve a file in the source tree or PyInstaller bundle."""
+    base_path = Path(
+        getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)
+    )
+    return base_path / relative_path
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
     # logging.info('Updating data')
     # update_data()
     logging.info('Done Updating data')
-    data = pd.read_csv('Data/PIData.csv', index_col='Date', parse_dates=['Date'])
+    data = pd.read_csv(
+        app_resource_path(Path("Data") / "PIData.csv"),
+        index_col="Date",
+        parse_dates=["Date"],
+    )
     logging.info('Data has been red')
     window = QMainWindow()
     window.setWindowTitle("Gas Turbine Dashboard")
