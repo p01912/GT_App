@@ -1,0 +1,136 @@
+"""Tests for temperature playback page behavior."""
+
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pandas as pd
+from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtWidgets import QApplication
+
+from pages.temperature_playback import TemperaturePlaybackPage
+
+
+class TestTemperaturePlaybackPage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def make_page(self):
+        index = pd.to_datetime(
+            [
+                "2025-01-01 00:00:00+00:00",
+                "2025-01-01 00:05:00+00:00",
+                "2025-01-01 00:10:00+00:00",
+            ],
+            utc=True,
+        )
+        data = pd.DataFrame(
+            {
+                "U6_CT101": [10, 11, 12],
+                "U6_CT102": [20, 21, 22],
+                "U7_CT101": [30, 31, 32],
+                "U7_CT102": [40, 41, 42],
+                "U6Load": [100, 101, 102],
+                "U7Load": [200, 201, 202],
+            },
+            index=index,
+        )
+        page = TemperaturePlaybackPage(data)
+
+        def dispose_page():
+            page.timer.stop()
+            page.close()
+            page.deleteLater()
+            QCoreApplication.sendPostedEvents(
+                None, QEvent.Type.DeferredDelete
+            )
+            self.app.processEvents()
+
+        self.addCleanup(dispose_page)
+        return page
+
+    def set_range(self, page, start, end):
+        page.start_time_input.setDateTime(
+            page._as_qdatetime(pd.Timestamp(start))
+        )
+        page.end_time_input.setDateTime(
+            page._as_qdatetime(pd.Timestamp(end))
+        )
+
+    def test_playback_shows_selected_unit_and_finishes_at_range_end(self):
+        page = self.make_page()
+        page.unit_selector.setCurrentText("Unit 7")
+        self.set_range(
+            page,
+            "2025-01-01 00:00:00",
+            "2025-01-01 00:10:00",
+        )
+        page.duration_input.setValue(4)
+
+        page.play_button.click()
+
+        labels = [
+            label.get_text()
+            for label in page.chart.axes.get_xticklabels()
+        ]
+        self.assertEqual(labels, ["CT101", "CT102"])
+        self.assertEqual(
+            page.chart.axes.lines[0].get_ydata().tolist(),
+            [30, 40, 30],
+        )
+        self.assertEqual(page.short_info.unit_value.text(), "Unit 7")
+        self.assertEqual(page.short_info.load_value.text(), "200.0 MW")
+        self.assertEqual(page.short_info.channels_value.text(), "2/2")
+        self.assertEqual(page.timer.interval(), 16)
+        self.assertTrue(page.timer.isActive())
+
+        page.elapsed_before_pause_ms = 2000
+        page._advance_playback()
+
+        self.assertEqual(page.current_frame_index, 1)
+        self.assertEqual(
+            page.chart.axes.lines[0].get_ydata().tolist(),
+            [31, 41, 31],
+        )
+        self.assertEqual(page.short_info.load_value.text(), "201.0 MW")
+
+        page.elapsed_before_pause_ms = 4000
+        page._advance_playback()
+        self.assertEqual(page.current_frame_index, 2)
+        self.assertEqual(
+            page.chart.axes.lines[0].get_ydata().tolist(),
+            [32, 42, 32],
+        )
+        self.assertFalse(page.timer.isActive())
+        self.assertIn("Playback complete", page.status_label.text())
+
+    def test_reversed_time_range_reports_an_error_without_playing(self):
+        page = self.make_page()
+        self.set_range(
+            page,
+            "2025-01-01 00:10:00",
+            "2025-01-01 00:00:00",
+        )
+
+        page.play_button.click()
+
+        self.assertIn("Start time must be earlier", page.status_label.text())
+        self.assertFalse(page.timer.isActive())
+
+    def test_pause_resume_and_restart_controls(self):
+        page = self.make_page()
+
+        page.play_button.click()
+        page.pause_button.click()
+        self.assertFalse(page.timer.isActive())
+        self.assertEqual(page.status_label.text(), "Playback paused.")
+
+        page.play_button.click()
+        self.assertTrue(page.timer.isActive())
+
+        page.restart_button.click()
+        self.assertTrue(page.timer.isActive())
+        self.assertEqual(page.current_frame_index, 0)
+        self.assertEqual(page.elapsed_before_pause_ms, 0)
