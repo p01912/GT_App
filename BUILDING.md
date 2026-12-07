@@ -20,32 +20,19 @@ Open PowerShell in the folder containing `main.py`, then run:
 
 ```powershell
 $python = ".\.venv\Scripts\python.exe"
-$ffmpegPath = & $python -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
-if (-not $ffmpegPath) { throw "Could not locate FFmpeg." }
-
-& $python -m PyInstaller `
-  --clean `
-  --noconfirm `
-  --onedir `
-  --name GT_App `
-  --add-data "Data\PIData.csv;Data" `
-  --add-binary "$ffmpegPath;imageio_ffmpeg\binaries" `
-  main.py
+& $python -m PyInstaller --clean --noconfirm GT_App.spec
 ```
 
 The options mean:
 
 - `--onedir`: create an executable alongside its supporting files.
 - `--name GT_App`: name the output application.
-- `--add-data`: copy `Data\PIData.csv` into the bundle's `Data` directory.
-- `--add-binary`: copy FFmpeg into the package location expected by
-  `imageio_ffmpeg`.
 - `--clean`: clear PyInstaller's cached build files before packaging.
 - `--noconfirm`: overwrite an existing output with the same name.
 
-PyInstaller writes a `GT_App.spec` file in the project root when building from
-the command line. It is generated build configuration; the command above is
-the repeatable build procedure.
+The spec includes `Data\PIData.csv` and resolves FFmpeg from the active
+environment at build time, rather than storing a path specific to the
+developer's computer.
 
 ## Run and distribute
 
@@ -71,12 +58,13 @@ dist\GT_App\_internal\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe
 ```
 
 Test the dashboard and MP4 export on the build machine before sharing the
-folder. The initial build uses a console so startup errors remain visible.
-Add `--windowed` to the PyInstaller command only after verifying the app; that
-option hides the console.
+folder. The build uses a console so startup errors remain visible. To hide it,
+change `console=True` to `console=False` in `GT_App.spec` after verifying the
+app.
 
-## Current limitation
+## File locations and permissions
 
-`main.py` currently writes its log to a hard-coded path under a specific
-OneDrive project folder. That may not exist on another computer, so change the
-logging path to a user-writable location before distributing the app broadly.
+The CSV is read from the PyInstaller bundle using `sys._MEIPASS`; this avoids
+depending on the current working directory. Logs are written to `logs.log`
+next to the executable. Keep the distributed `GT_App` folder in a location
+where the user has permission to create or update that log file.

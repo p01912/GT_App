@@ -1,10 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import imageio_ffmpeg
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[('C:/Users/P01912/OneDrive - Uniper SE/Projects/GTPyApp/.venv/Lib/site-packages/imageio_ffmpeg/binaries/ffmpeg-win-x86_64-v9.0.2.exe', 'imageio_ffmpeg/binaries')],
+    binaries=[(imageio_ffmpeg.get_ffmpeg_exe(), 'imageio_ffmpeg/binaries')],
     datas=[('Data/PIData.csv', 'Data')],
     hiddenimports=[],
     hookspath=[],

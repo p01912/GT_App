@@ -3,6 +3,7 @@
 import pandas as pd
 import logging
 import sys
+from pathlib import Path
 
 from Data import update_data
 
@@ -22,11 +23,20 @@ from PySide6.QtWidgets import (
 from pages.dashboard import DashboardPage
 from pages.temperature_playback import TemperaturePlaybackPage
 from pages.comparison import ComparisonPage
-from pathlib import Path
-import os
 
-log_dir = r'c:\Users\P01912\OneDrive - Uniper SE\Projects\GTPyApp\logs.log'
-logging.basicConfig(filename=log_dir, level=logging.INFO, format = '%(asctime)s %(levelname)s %(message)s')
+
+def application_directory():
+    """Return the directory containing the app or the source entry point."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+logging.basicConfig(
+    filename=str(application_directory() / "logs.log"),
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+)
 
 
 def app_resource_path(relative_path):
