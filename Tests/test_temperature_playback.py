@@ -1,6 +1,7 @@
 """Tests for temperature playback page behavior."""
 
 import os
+import tempfile
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -10,6 +11,7 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication
 
 from pages.temperature_playback import TemperaturePlaybackPage
+from visuals.video_export import Mp4ExportWorker
 
 
 class TestTemperaturePlaybackPage(unittest.TestCase):
@@ -134,3 +136,36 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         self.assertTrue(page.timer.isActive())
         self.assertEqual(page.current_frame_index, 0)
         self.assertEqual(page.elapsed_before_pause_ms, 0)
+
+    def test_mp4_export_creates_a_video_file(self):
+        index = pd.to_datetime(
+            [
+                "2025-01-01 00:00:00+00:00",
+                "2025-01-01 00:05:00+00:00",
+                "2025-01-01 00:10:00+00:00",
+            ],
+            utc=True,
+        )
+        readings = [[10, 20], [11, 21], [12, 22]]
+        timestamps = list(index)
+        with tempfile.TemporaryDirectory() as directory:
+            output_path = os.path.join(directory, "unit-6.mp4")
+            worker = Mp4ExportWorker(
+                output_path,
+                "Unit 6",
+                ["U6_CT101", "U6_CT102"],
+                readings,
+                timestamps,
+                [100, 101, 102],
+                1,
+            )
+            failures = []
+            worker.failed.connect(failures.append)
+
+            worker.run()
+
+            self.assertEqual(failures, [])
+            self.assertTrue(os.path.isfile(output_path))
+            self.assertGreater(os.path.getsize(output_path), 1000)
+            with open(output_path, "rb") as video_file:
+                self.assertIn(b"ftyp", video_file.read(32))

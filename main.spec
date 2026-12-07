@@ -1,10 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import imageio_ffmpeg
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[],
+    binaries=[
+        (imageio_ffmpeg.get_ffmpeg_exe(), 'imageio_ffmpeg/binaries'),
+    ],
     datas=[],
     hiddenimports=[],
     hookspath=[],

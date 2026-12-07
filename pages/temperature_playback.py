@@ -1,6 +1,7 @@
 """Page for replaying a unit's temperature profile over a selected time range."""
 
 import re
+from pathlib import Path
 
 import pandas as pd
 
@@ -15,8 +16,10 @@ from PySide6.QtCore import (
 from PySide6.QtWidgets import (
     QComboBox,
     QDateTimeEdit,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -25,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from visuals.radar_chart import RadarChart
 from visuals.short_info import Short_Info
+from visuals.video_export import Mp4ExportWorker
 
 
 class TemperaturePlaybackPage(QWidget):
@@ -57,6 +61,7 @@ class TemperaturePlaybackPage(QWidget):
         self.current_frame_index = -1
         self.elapsed_before_pause_ms = 0
         self.elapsed_clock = QElapsedTimer()
+        self.export_worker = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._advance_playback)
 
@@ -102,9 +107,11 @@ class TemperaturePlaybackPage(QWidget):
         self.play_button = QPushButton("Play")
         self.pause_button = QPushButton("Pause")
         self.restart_button = QPushButton("Restart")
+        self.export_button = QPushButton("Download MP4")
         playback_controls.addWidget(self.play_button)
         playback_controls.addWidget(self.pause_button)
         playback_controls.addWidget(self.restart_button)
+        playback_controls.addWidget(self.export_button)
         playback_controls.addStretch()
         layout.addLayout(playback_controls)
 
@@ -115,6 +122,7 @@ class TemperaturePlaybackPage(QWidget):
         self.play_button.clicked.connect(self._play)
         self.pause_button.clicked.connect(self._pause)
         self.restart_button.clicked.connect(self._restart)
+        self.export_button.clicked.connect(self._export_mp4)
         self._set_time_input_bounds()
         self._set_initial_range()
         self._reset_info()
@@ -188,20 +196,20 @@ class TemperaturePlaybackPage(QWidget):
             and re.search(r"CT\d+", str(column), re.IGNORECASE)
         ]
 
-    def _prepare_playback(self):
+    def _collect_selected_data(self):
         start = self._input_timestamp(self.start_time_input)
         end = self._input_timestamp(self.end_time_input)
         if start > end:
             self._reset_info()
             self._set_status("Start time must be earlier than or equal to end time.")
-            return False
+            return None
 
         tags = self._selected_channel_tags()
         if not tags:
             self._reset_info()
             self.chart.show_empty("No temperature channels found for this unit.")
             self._set_status("No temperature channels found for the selected unit.")
-            return False
+            return None
 
         ordered_positions = sorted(
             range(len(self.timestamps)),
@@ -216,8 +224,15 @@ class TemperaturePlaybackPage(QWidget):
             self._reset_info()
             self.chart.show_empty("No readings in the selected range.")
             self._set_status("No readings in the selected range.")
-            return False
+            return None
 
+        return selected_positions, tags
+
+    def _prepare_playback(self):
+        selection = self._collect_selected_data()
+        if selection is None:
+            return False
+        selected_positions, tags = selection
         selected_data = self.data.iloc[selected_positions]
         self.playback_data = selected_data[tags]
         load_column = self.LOAD_COLUMNS[self.unit_selector.currentText()]
@@ -230,6 +245,78 @@ class TemperaturePlaybackPage(QWidget):
         self.current_frame_index = 0
         self.elapsed_before_pause_ms = 0
         return True
+
+    def _export_mp4(self):
+        if self.export_worker is not None:
+            return
+
+        selection = self._collect_selected_data()
+        if selection is None:
+            return
+        selected_positions, tags = selection
+        start = self._input_timestamp(self.start_time_input)
+        end = self._input_timestamp(self.end_time_input)
+        default_name = (
+            f"{self.unit_selector.currentText().replace(' ', '_')}_"
+            f"{start:%Y%m%d_%H%M}_{end:%Y%m%d_%H%M}.mp4"
+        )
+        output_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Save temperature playback video",
+            default_name,
+            "MP4 Video (*.mp4)",
+        )
+        if not output_path:
+            return
+        if Path(output_path).suffix.lower() != ".mp4":
+            output_path += ".mp4"
+
+        selected_data = self.data.iloc[selected_positions]
+        load_column = self.LOAD_COLUMNS[self.unit_selector.currentText()]
+        loads = (
+            selected_data[load_column].tolist()
+            if load_column in selected_data.columns
+            else [None] * len(selected_data)
+        )
+        self.export_worker = Mp4ExportWorker(
+            output_path,
+            self.unit_selector.currentText(),
+            tags,
+            selected_data[tags].to_numpy(copy=True),
+            self.timestamps.take(selected_positions),
+            loads,
+            self.duration_input.value(),
+        )
+        self.export_worker.progress.connect(self._export_progress)
+        self.export_worker.completed.connect(self._export_completed)
+        self.export_worker.failed.connect(self._export_failed)
+        self.export_worker.finished.connect(self._export_finished)
+        self.export_button.setEnabled(False)
+        self._set_status("Creating MP4 video: 0%")
+        self.export_worker.start()
+
+    def _export_progress(self, percentage):
+        self._set_status(f"Creating MP4 video: {percentage}%")
+
+    def _export_completed(self, output_path):
+        self._set_status(f"MP4 video saved: {output_path}")
+        QMessageBox.information(
+            self,
+            "Video export complete",
+            f"The MP4 video was saved to:\n{output_path}",
+        )
+
+    def _export_failed(self, error):
+        self._set_status(f"MP4 export failed: {error}")
+        QMessageBox.critical(
+            self,
+            "Video export failed",
+            f"The MP4 video could not be created:\n{error}",
+        )
+
+    def _export_finished(self):
+        self.export_button.setEnabled(True)
+        self.export_worker = None
 
     def _start_timer(self):
         self.elapsed_clock.start()
@@ -330,6 +417,7 @@ class TemperaturePlaybackPage(QWidget):
             self.play_button,
             self.pause_button,
             self.restart_button,
+            self.export_button,
         ):
             control.setEnabled(enabled)
 
