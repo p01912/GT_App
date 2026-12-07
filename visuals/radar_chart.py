@@ -1,8 +1,8 @@
 """Reusable polar chart for comparing tag readings at one timestamp."""
 
+import itertools
 import math
 import re
-import itertools
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
@@ -24,6 +24,7 @@ class RadarChart(FigureCanvasQTAgg):
 
     def show_empty(self, message):
         self.axes.clear()
+        self._style_axes()
         self.axes.text(
             0.5,
             0.5,
@@ -51,6 +52,7 @@ class RadarChart(FigureCanvasQTAgg):
                 valid_readings.append((label, numeric_value))
 
         self.axes.clear()
+        self._style_axes()
         if not valid_readings:
             self.show_empty("No numeric readings to display.")
             return
@@ -64,19 +66,18 @@ class RadarChart(FigureCanvasQTAgg):
             else:
                 valid_labels.append(re.split(r"[-_]", label)[-1])
         valid_values = [value for _, value in valid_readings]
-        angles = [
-            index * 2 * math.pi / len(valid_readings)
-            for index in range(len(valid_readings))
-        ]
+        angles = self._channel_angles(len(valid_readings))
         closed_angles = angles + angles[:1]
         closed_values = valid_values + valid_values[:1]
 
         self.axes.plot(closed_angles, closed_values, marker="o")
-        self.axes.fill(closed_angles, closed_values, alpha=0.25)
+        self.axes.fill(closed_angles, closed_values, alpha=0.18)
         self.axes.set_xticks(angles)
-        self.axes.set_xticklabels(valid_labels, fontsize=8)
+        self.axes.set_xticklabels(
+            valid_labels,
+            fontsize=self._channel_label_size(len(valid_labels)),
+        )
         self.axes.set_rlabel_position(0)
-        self.figure.tight_layout()
         self.draw_idle()
 
     def plot_series(self, labels, series_values):
@@ -91,14 +92,12 @@ class RadarChart(FigureCanvasQTAgg):
                 valid_labels.append(re.split(r"[-_]", label)[-1])
 
         self.axes.clear()
+        self._style_axes()
         if not valid_labels:
             self.show_empty("No numeric readings to display.")
             return
 
-        angles = [
-            index * 2 * math.pi / len(valid_labels)
-            for index in range(len(valid_labels))
-        ]
+        angles = self._channel_angles(len(valid_labels))
         closed_angles = angles + angles[:1]
         colors = itertools.cycle(
             ("#003DA5", "#00A5A8", "#F39C12", "#D55E00",
@@ -131,12 +130,42 @@ class RadarChart(FigureCanvasQTAgg):
             )
 
         self.axes.set_xticks(angles)
-        self.axes.set_xticklabels(valid_labels, fontsize=8)
+        self.axes.set_xticklabels(
+            valid_labels,
+            fontsize=self._channel_label_size(len(valid_labels)),
+        )
         self.axes.set_rlabel_position(0)
         self.axes.legend(
             loc="upper right",
             bbox_to_anchor=(1.25, 1.12),
             fontsize=8,
         )
-        self.figure.tight_layout()
         self.draw_idle()
+
+    @staticmethod
+    def _channel_angles(count):
+        step = 2 * math.pi / count
+        return [
+            (index + 0.5) * step
+            for index in range(count)
+        ]
+
+    @staticmethod
+    def _channel_label_size(count):
+        return 6 if count >= 16 else 8
+
+    def _style_axes(self):
+        self.axes.set_position([0.16, 0.16, 0.68, 0.68])
+        self.axes.set_facecolor("#FBFCFE")
+        self.axes.spines["polar"].set_color("#B9C8D7")
+        self.axes.grid(color="#DCE5EE", linewidth=0.8)
+        self.axes.tick_params(
+            axis="y",
+            colors="#77889A",
+            labelsize=6,
+        )
+        self.axes.tick_params(
+            axis="x",
+            colors="#34495E",
+            pad=4,
+        )

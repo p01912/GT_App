@@ -78,16 +78,36 @@ class DashboardPage(QWidget):
             " color: #003DA5;"
             " background-color: #EAF2FC;"
             " border: 1px solid #BDD2ED;"
-            " border-radius: 6px;"
-            " padding: 5px 8px;"
+            " border-radius: 7px;"
+            " min-height: 22px;"
+            " padding: 6px 10px;"
             " font-weight: bold;"
+            "}"
+            "#controlsCard QPushButton#stepButton {"
+            " font-size: 20pt;"
+            " font-weight: 900;"
+            " min-width: 50px;"
+            " max-width: 50px;"
+            " min-height: 36px;"
+            " max-height: 36px;"
+            " padding: 0px;"
             "}"
             "#controlsCard QPushButton:hover {"
             " background-color: #DCEAFF;"
+            " border-color: #BDD2ED;"
+            "}"
+            "#controlsCard QPushButton:pressed {"
+            " background-color: #DCEAFF;"
+            "}"
+            "#controlsCard QPushButton:checked {"
+            " color: white;"
+            " background-color: #003DA5;"
+            " border-color: #003DA5;"
             "}"
             "#controlsCard QPushButton:disabled {"
             " color: #8EA9C9;"
             " background-color: #F3F7FC;"
+            " border-color: #E2EAF2;"
             "}"
             "#controlsCard QDateEdit {"
             " color: #003DA5;"
@@ -185,6 +205,7 @@ class DashboardPage(QWidget):
             freeze_button.setObjectName(f"freezeButton{asset}")
             freeze_button.setAccessibleName(f"Freeze {label} pane")
             freeze_button.setCheckable(True)
+            freeze_button.setProperty("variant", "secondary")
             freeze_button.setToolTip(f"Freeze {label} values")
             freeze_button.toggled.connect(
                 lambda frozen, asset=asset: self._toggle_asset_freeze(
@@ -238,6 +259,8 @@ class DashboardPage(QWidget):
 
     def _add_step_button(self, layout, text, step):
         button = QPushButton(text)
+        button.setObjectName("stepButton")
+        button.setProperty("variant", "secondary")
         button.clicked.connect(lambda: self._change_step(step))
         layout.addWidget(button)
         return button

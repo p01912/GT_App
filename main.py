@@ -24,6 +24,165 @@ from pages.dashboard import DashboardPage
 from pages.temperature_playback import TemperaturePlaybackPage
 from pages.comparison import ComparisonPage
 
+APP_STYLESHEET = """
+QWidget {
+    color: #23364B;
+    font-family: "Segoe UI";
+    font-size: 10pt;
+}
+QWidget#centralWidget {
+    background-color: #F2F8FD;
+}
+QLabel#appBanner {
+    background-color: #003DA5;
+    border-bottom: 3px solid #1A5EAA;
+    color: white;
+    font-size: 19pt;
+    font-weight: 700;
+    padding: 8px;
+}
+QWidget#navigationSidebar {
+    background-color: #1A5EAA;
+    border-left: 1px solid #D8E2ED;
+}
+QWidget#navigationSidebar QPushButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    border-radius: 8px;
+    color: #EAF2FC;
+    font-weight: 600;
+    min-height: 24px;
+    padding: 10px 12px;
+    text-align: left;
+}
+QWidget#navigationSidebar QPushButton:hover {
+    background-color: #003DA5;
+    color: white;
+}
+QWidget#navigationSidebar QPushButton:checked {
+    background-color: #003DA5;
+    border-left: 3px solid #BDD2ED;
+    color: white;
+}
+QPushButton {
+    background-color: #003DA5;
+    border: 1px solid #003DA5;
+    border-radius: 7px;
+    color: white;
+    font-weight: 600;
+    min-height: 20px;
+    padding: 7px 13px;
+}
+QPushButton:hover {
+    background-color: #1A5EAA;
+    border-color: #1A5EAA;
+}
+QPushButton:pressed {
+    background-color: #003DA5;
+    border-color: #003DA5;
+}
+QPushButton:disabled {
+    background-color: #E5EAF0;
+    border-color: #E5EAF0;
+    color: #8997A8;
+}
+QPushButton:focus {
+    border: 1px solid #1A5EAA;
+}
+QPushButton[variant="secondary"] {
+    background-color: white;
+    border: 1px solid #C7D5E4;
+    color: #003DA5;
+}
+QPushButton[variant="secondary"]:hover {
+    background-color: #EAF2FC;
+    border-color: #BDD2ED;
+}
+QPushButton[variant="secondary"]:pressed {
+    background-color: #DCEAF6;
+}
+QPushButton[variant="secondary"]:checked {
+    background-color: #003DA5;
+    border-color: #003DA5;
+    color: white;
+}
+QPushButton[variant="danger"] {
+    background-color: #FFF7F6;
+    border-color: #E5B8B3;
+    color: #A33B32;
+}
+QPushButton[variant="danger"]:hover {
+    background-color: #FCE8E5;
+    border-color: #D98F87;
+}
+QPushButton#stepButton {
+    max-width: 34px;
+    min-width: 34px;
+    padding: 4px;
+}
+QComboBox, QDateEdit, QDateTimeEdit, QSpinBox, QLineEdit {
+    background-color: white;
+    border: 1px solid #C9D5E2;
+    border-radius: 6px;
+    color: #23364B;
+    min-height: 22px;
+    padding: 5px 8px;
+    selection-background-color: #003DA5;
+}
+QComboBox:focus, QDateEdit:focus, QDateTimeEdit:focus,
+QSpinBox:focus, QLineEdit:focus {
+    border: 1px solid #1A5EAA;
+}
+QComboBox:disabled, QDateEdit:disabled, QDateTimeEdit:disabled,
+QSpinBox:disabled, QLineEdit:disabled {
+    background-color: #EEF1F5;
+    color: #8997A8;
+}
+QComboBox QAbstractItemView {
+    background-color: white;
+    border: 1px solid #C9D5E2;
+    selection-background-color: #EAF2FC;
+    selection-color: #003DA5;
+}
+QListWidget {
+    background-color: white;
+    border: 1px solid #D8E2ED;
+    border-radius: 8px;
+    outline: none;
+    padding: 4px;
+}
+QListWidget::item {
+    border-radius: 5px;
+    padding: 7px 8px;
+}
+QListWidget::item:selected {
+    background-color: #EAF2FC;
+    color: #003DA5;
+}
+QWidget#playbackControlsCard, QWidget#comparisonControlsCard,
+QWidget#comparisonSeriesPanel {
+    background-color: white;
+    border: 1px solid #DCE4ED;
+    border-radius: 12px;
+}
+QLabel#sectionTitle {
+    color: #003DA5;
+    font-size: 11pt;
+    font-weight: 700;
+}
+QLabel#statusLabel {
+    color: #52677D;
+    padding: 3px 4px;
+}
+QToolTip {
+    background-color: #003DA5;
+    border: 1px solid #003DA5;
+    color: white;
+    padding: 5px 7px;
+}
+"""
+
 
 def application_directory():
     """Return the directory containing the app or the source entry point."""
@@ -50,6 +209,7 @@ def app_resource_path(relative_path):
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
+    app.setStyleSheet(APP_STYLESHEET)
     # logging.info('Updating data')
     # update_data()
     logging.info('Done Updating data')
@@ -65,19 +225,13 @@ def main():
 
     central_widget = QWidget()
     central_widget.setObjectName("centralWidget")
-    central_widget.setStyleSheet(
-        "#centralWidget { background-color: #F2F8FD; }"
-    )
     layout = QVBoxLayout(central_widget)
     layout.setContentsMargins(0, 0, 0, 0)
 
     banner = QLabel("Gas Turbine Overview")
+    banner.setObjectName("appBanner")
     banner.setAlignment(Qt.AlignCenter)
     banner.setFixedHeight(56)
-    banner.setStyleSheet(
-        "background-color: #003DA5; color: white; "
-        "font-size: 20px; font-weight: bold; padding: 8px;"
-    )
     layout.addWidget(banner)
 
     content_layout = QHBoxLayout()
@@ -92,17 +246,6 @@ def main():
     sidebar = QWidget()
     sidebar.setObjectName("navigationSidebar")
     sidebar.setFixedWidth(190)
-    sidebar.setStyleSheet(
-        "#navigationSidebar { background-color: #1A5EAA; }"
-        "#navigationSidebar QPushButton {"
-        " color: white; background-color: transparent; border: 0;"
-        " padding: 12px 8px; text-align: left; font-weight: bold;"
-        "}"
-        "#navigationSidebar QPushButton:hover,"
-        "#navigationSidebar QPushButton:checked {"
-        " background-color: #003DA5;"
-        "}"
-    )
     sidebar_layout = QVBoxLayout(sidebar)
     sidebar_layout.setContentsMargins(8, 12, 8, 12)
     sidebar_layout.setSpacing(6)

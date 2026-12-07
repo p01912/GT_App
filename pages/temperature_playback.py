@@ -69,7 +69,11 @@ class TemperaturePlaybackPage(QWidget):
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(14)
 
-        controls_layout = QHBoxLayout()
+        controls_panel = QWidget()
+        controls_panel.setObjectName("playbackControlsCard")
+        controls_layout = QHBoxLayout(controls_panel)
+        controls_layout.setContentsMargins(14, 12, 14, 12)
+        controls_layout.setSpacing(10)
         controls_layout.addWidget(QLabel("Unit"))
         self.unit_selector = QComboBox()
         self.unit_selector.addItems(self.UNIT_PREFIXES)
@@ -91,7 +95,7 @@ class TemperaturePlaybackPage(QWidget):
             "Total time to animate the selected range"
         )
         controls_layout.addWidget(self.duration_input)
-        layout.addLayout(controls_layout)
+        layout.addWidget(controls_panel)
 
         chart_and_info_layout = QHBoxLayout()
         chart_and_info_layout.setSpacing(12)
@@ -108,6 +112,9 @@ class TemperaturePlaybackPage(QWidget):
         self.pause_button = QPushButton("Pause")
         self.restart_button = QPushButton("Restart")
         self.export_button = QPushButton("Download MP4")
+        self.pause_button.setProperty("variant", "secondary")
+        self.restart_button.setProperty("variant", "secondary")
+        self.export_button.setProperty("variant", "secondary")
         playback_controls.addWidget(self.play_button)
         playback_controls.addWidget(self.pause_button)
         playback_controls.addWidget(self.restart_button)
@@ -116,6 +123,7 @@ class TemperaturePlaybackPage(QWidget):
         layout.addLayout(playback_controls)
 
         self.status_label = QLabel()
+        self.status_label.setObjectName("statusLabel")
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.status_label)
 
