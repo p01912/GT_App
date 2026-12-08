@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from visuals.radar_chart import RadarChart
 from visuals.short_info import Short_Info
+from pages.calendar_style import use_normal_weekend_color
 
 
 def _step_arrow_icon(direction):
@@ -61,7 +62,7 @@ class DashboardPage(QWidget):
         super().__init__()
         self.setObjectName("dashboardPage")
         self.setStyleSheet(
-            "#dashboardPage { background-color: #F2F8FD; }"
+            "#dashboardPage { background-color: #EFF9FF; }"
         )
         self.data = data
         self.tags = data.select_dtypes(include="number").columns.tolist()
@@ -102,7 +103,7 @@ class DashboardPage(QWidget):
         controls_panel.setStyleSheet(
             "#controlsCard {"
             " background-color: white;"
-            " border: 1px solid #E1E6ED;"
+            " border: 1px solid #BDD2ED;"
             " border-radius: 12px;"
             "}"
             "#controlsCard QLabel {"
@@ -119,12 +120,21 @@ class DashboardPage(QWidget):
             " font-weight: bold;"
             "}"
             "#controlsCard QPushButton#stepButton {"
+            " background-color: #CFE2FA;"
+            " border-color: #BDD2ED;"
             " min-width: 58px;"
             " max-width: 58px;"
             " min-height: 42px;"
             " max-height: 42px;"
             " padding: 0px;"
             " text-align: center;"
+            "}"
+            "#controlsCard QPushButton#stepButton:hover {"
+            " background-color: #BDD2ED;"
+            " border-color: #AFC9E5;"
+            "}"
+            "#controlsCard QPushButton#stepButton:pressed {"
+            " background-color: #AFC9E5;"
             "}"
             "#controlsCard QPushButton:hover {"
             " background-color: #DCEAFF;"
@@ -145,17 +155,25 @@ class DashboardPage(QWidget):
             "}"
             "#controlsCard QDateEdit {"
             " color: #003DA5;"
-            " background-color: white;"
+            " background-color: #EAF2FC;"
             " border: 1px solid #BDD2ED;"
             " border-radius: 6px;"
             " padding: 5px;"
             " font-weight: bold;"
             "}"
+            "#controlsCard QDateEdit:hover {"
+            " background-color: #DCEAFF;"
+            " border-color: #1A5EAA;"
+            "}"
+            "#controlsCard QDateEdit:focus {"
+            " background-color: #F7FBFF;"
+            " border-color: #1A5EAA;"
+            "}"
         )
         controls_shadow = QGraphicsDropShadowEffect(controls_panel)
         controls_shadow.setBlurRadius(16)
         controls_shadow.setOffset(0, 3)
-        controls_shadow.setColor(QColor(0, 0, 0, 38))
+        controls_shadow.setColor(QColor(0, 61, 165, 24))
         controls_panel.setGraphicsEffect(controls_shadow)
 
         button_layout = QHBoxLayout(controls_panel)
@@ -191,6 +209,7 @@ class DashboardPage(QWidget):
         date_input_layout.setSpacing(8)
         self.date_input = QDateEdit()
         self.date_input.setCalendarPopup(True)
+        use_normal_weekend_color(self.date_input)
         self.date_input.setDisplayFormat("dd/MM/yyyy")
         self.date_input.setMinimumWidth(150)
         self.date_input.setMinimumHeight(42)
@@ -231,14 +250,14 @@ class DashboardPage(QWidget):
             panel.setStyleSheet(
                 "#radarCard {"
                 " background-color: white;"
-                " border: 1px solid #e1e6ed;"
+                " border: 1px solid #BDD2ED;"
                 " border-radius: 12px;"
                 "}"
             )
             shadow = QGraphicsDropShadowEffect(panel)
             shadow.setBlurRadius(16)
             shadow.setOffset(0, 3)
-            shadow.setColor(QColor(0, 0, 0, 38))
+            shadow.setColor(QColor(0, 61, 165, 24))
             panel.setGraphicsEffect(shadow)
 
             panel_layout = QVBoxLayout(panel)
@@ -417,3 +436,13 @@ class DashboardPage(QWidget):
                 "No timestamp available",
                 [],
             )
+        self._style_dashboard_chart(chart)
+
+    @staticmethod
+    def _style_dashboard_chart(chart):
+        chart.axes.set_facecolor("#F4F9FE")
+        chart.axes.spines["polar"].set_color("#BDD2ED")
+        chart.axes.grid(color="#D6E4F3", linewidth=0.8)
+        chart.axes.tick_params(axis="y", colors="#6C88A8", labelsize=6)
+        chart.axes.tick_params(axis="x", colors="#1A5EAA", pad=4)
+        chart.draw_idle()

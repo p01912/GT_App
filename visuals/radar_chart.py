@@ -73,10 +73,10 @@ class RadarChart(FigureCanvasQTAgg):
         self.axes.plot(
             closed_angles,
             closed_values,
-            marker="o",
             alpha=0.6,
         )
         self.axes.fill(closed_angles, closed_values, alpha=0.12)
+        self._plot_markers(angles, valid_values, "#003DA5")
         self.axes.set_xticks(angles)
         self.axes.set_xticklabels(
             valid_labels,
@@ -123,7 +123,6 @@ class RadarChart(FigureCanvasQTAgg):
             self.axes.plot(
                 closed_angles,
                 closed_values,
-                marker="o",
                 linewidth=2,
                 label=name,
                 color=color,
@@ -135,6 +134,7 @@ class RadarChart(FigureCanvasQTAgg):
                 alpha=0.08,
                 color=color,
             )
+            self._plot_markers(angles, valid_values, color)
 
         self.axes.set_xticks(angles)
         self.axes.set_xticklabels(
@@ -168,6 +168,17 @@ class RadarChart(FigureCanvasQTAgg):
             rotation = math.degrees(angle) % 180 - 90
             label.set_rotation(rotation)
             label.set_rotation_mode("anchor")
+
+    def _plot_markers(self, angles, values, color):
+        self.axes.scatter(
+            angles,
+            values,
+            s=14,
+            color=color,
+            edgecolors="#002B73",
+            linewidths=0.5,
+            zorder=3,
+        )
 
     def _style_axes(self):
         self.axes.set_position([0.16, 0.16, 0.68, 0.68])

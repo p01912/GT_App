@@ -46,9 +46,6 @@ QLabel#appBanner {
 QWidget#appHeader, QLabel#codeLogo {
     background-color: #EFF9FF;
 }
-QWidget#appLogoPanel {
-    background-color: #267AC7;
-}
 QWidget#navigationSidebar {
     background-color: #267AC7;
     border-bottom-left-radius: 34px;
@@ -129,7 +126,17 @@ QPushButton#stepButton {
     min-width: 34px;
     padding: 4px;
 }
-QComboBox, QDateEdit, QDateTimeEdit, QSpinBox, QLineEdit {
+QComboBox, QDateEdit, QDateTimeEdit {
+    background-color: #EAF2FC;
+    border: 1px solid #BDD2ED;
+    border-radius: 6px;
+    color: #003DA5;
+    min-height: 22px;
+    padding: 5px 8px;
+    selection-background-color: #003DA5;
+    selection-color: white;
+}
+QSpinBox, QLineEdit {
     background-color: white;
     border: 1px solid #C9D5E2;
     border-radius: 6px;
@@ -142,16 +149,70 @@ QComboBox:focus, QDateEdit:focus, QDateTimeEdit:focus,
 QSpinBox:focus, QLineEdit:focus {
     border: 1px solid #1A5EAA;
 }
+QComboBox:hover, QDateEdit:hover, QDateTimeEdit:hover {
+    background-color: #DCEAFF;
+    border-color: #1A5EAA;
+}
+QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 24px;
+    border-left: 1px solid #BDD2ED;
+    border-top-right-radius: 6px;
+    border-bottom-right-radius: 6px;
+    background-color: #DCEAFF;
+}
+QComboBox::drop-down:hover, QDateEdit::drop-down:hover,
+QDateTimeEdit::drop-down:hover {
+    background-color: #CFE2FA;
+}
+QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {
+    image: url("__DROPDOWN_ARROW_IMAGE__");
+    width: 12px;
+    height: 8px;
+}
 QComboBox:disabled, QDateEdit:disabled, QDateTimeEdit:disabled,
 QSpinBox:disabled, QLineEdit:disabled {
     background-color: #EEF1F5;
     color: #8997A8;
 }
 QComboBox QAbstractItemView {
-    background-color: white;
-    border: 1px solid #C9D5E2;
-    selection-background-color: #EAF2FC;
-    selection-color: #003DA5;
+    background-color: #F7FBFF;
+    border: 1px solid #BDD2ED;
+    selection-background-color: #003DA5;
+    selection-color: white;
+}
+QCalendarWidget {
+    background-color: #F7FBFF;
+    color: #23364B;
+}
+QCalendarWidget QWidget#qt_calendar_navigationbar {
+    background-color: #003DA5;
+}
+QCalendarWidget QToolButton {
+    background-color: transparent;
+    border: none;
+    border-radius: 4px;
+    color: white;
+    padding: 4px;
+}
+QCalendarWidget QToolButton:hover {
+    background-color: #1A5EAA;
+}
+QCalendarWidget QSpinBox {
+    background-color: #1A5EAA;
+    border: 1px solid #1A5EAA;
+    color: white;
+}
+QCalendarWidget QAbstractItemView:enabled {
+    background-color: #F7FBFF;
+    alternate-background-color: #EAF2FC;
+    color: #23364B;
+    selection-background-color: #003DA5;
+    selection-color: white;
+}
+QCalendarWidget QAbstractItemView:disabled {
+    color: #8EA9C9;
 }
 QListWidget {
     background-color: white;
@@ -222,10 +283,22 @@ def _load_asset_pixmap(relative_path):
     return pixmap
 
 
+def _application_stylesheet():
+    arrow_path = app_resource_path(
+        Path("assets") / "dropdown_arrow.png"
+    )
+    if not arrow_path.is_file():
+        raise FileNotFoundError(f"Unable to load image asset: {arrow_path}")
+    return APP_STYLESHEET.replace(
+        "__DROPDOWN_ARROW_IMAGE__",
+        arrow_path.as_posix(),
+    )
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
-    app.setStyleSheet(APP_STYLESHEET)
+    app.setStyleSheet(_application_stylesheet())
     # logging.info('Updating data')
     # update_data()
     logging.info('Done Updating data')
@@ -241,8 +314,14 @@ def main():
 
     central_widget = QWidget()
     central_widget.setObjectName("centralWidget")
-    layout = QVBoxLayout(central_widget)
-    layout.setContentsMargins(0, 0, 0, 0)
+    content_layout = QHBoxLayout(central_widget)
+    content_layout.setContentsMargins(0, 0, 0, 0)
+    content_layout.setSpacing(0)
+
+    main_column = QWidget()
+    main_layout = QVBoxLayout(main_column)
+    main_layout.setContentsMargins(0, 0, 0, 0)
+    main_layout.setSpacing(0)
 
     header = QWidget()
     header.setObjectName("appHeader")
@@ -264,30 +343,13 @@ def main():
     banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
     banner.setFixedHeight(88)
     header_layout.addWidget(banner, 1)
-
-    logo_panel = QWidget()
-    logo_panel.setObjectName("appLogoPanel")
-    logo_panel.setFixedWidth(190)
-    logo_layout = QHBoxLayout(logo_panel)
-    logo_layout.setContentsMargins(0, 0, 0, 0)
-    logo_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    uniper_logo = QLabel()
-    uniper_logo.setPixmap(
-        _load_asset_pixmap(Path("assets") / "uniper_logo.png")
-    )
-    uniper_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    logo_layout.addWidget(uniper_logo)
-    header_layout.addWidget(logo_panel)
-    layout.addWidget(header)
-
-    content_layout = QHBoxLayout()
-    content_layout.setContentsMargins(0, 0, 0, 0)
-    content_layout.setSpacing(0)
+    main_layout.addWidget(header)
 
     page_stack = QStackedWidget()
     page_stack.addWidget(DashboardPage(data))
     page_stack.addWidget(TemperaturePlaybackPage(data))
     page_stack.addWidget(ComparisonPage(data))
+    main_layout.addWidget(page_stack, 1)
 
     sidebar = QWidget()
     sidebar.setObjectName("navigationSidebar")
@@ -295,6 +357,15 @@ def main():
     sidebar_layout = QVBoxLayout(sidebar)
     sidebar_layout.setContentsMargins(8, 0, 8, 12)
     sidebar_layout.setSpacing(6)
+
+    uniper_logo = QLabel()
+    uniper_logo.setFixedHeight(88)
+    uniper_logo.setPixmap(
+        _load_asset_pixmap(Path("assets") / "uniper_logo.png")
+    )
+    uniper_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    sidebar_layout.addWidget(uniper_logo)
+
     navigation_group = QButtonGroup(sidebar)
     navigation_group.setExclusive(True)
     for page_index, label in enumerate(("Dashboard", "Temperature Playback", "Comparison")):
@@ -310,9 +381,8 @@ def main():
         sidebar_layout.addWidget(button)
     sidebar_layout.addStretch()
 
-    content_layout.addWidget(page_stack, 1)
+    content_layout.addWidget(main_column, 1)
     content_layout.addWidget(sidebar)
-    layout.addLayout(content_layout, 1)
 
     window.setCentralWidget(central_widget)
     window.show()

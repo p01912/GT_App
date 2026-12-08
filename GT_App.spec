@@ -9,6 +9,7 @@ a = Analysis(
     datas=[
         ('Data/PIData.csv', 'Data'),
         ('assets/code_logo.png', 'assets'),
+        ('assets/dropdown_arrow.png', 'assets'),
         ('assets/uniper_logo.png', 'assets'),
     ],
     hiddenimports=[],

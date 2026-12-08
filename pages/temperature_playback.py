@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
 from visuals.radar_chart import RadarChart
 from visuals.short_info import Short_Info
 from visuals.video_export import Mp4ExportWorker
+from pages.calendar_style import use_normal_weekend_color
 
 
 class TemperaturePlaybackPage(QWidget):
@@ -156,6 +157,7 @@ class TemperaturePlaybackPage(QWidget):
     def _create_time_input():
         time_input = QDateTimeEdit()
         time_input.setCalendarPopup(True)
+        use_normal_weekend_color(time_input)
         time_input.setDisplayFormat("dd/MM/yyyy HH:mm")
         time_input.setMinimumWidth(170)
         return time_input

@@ -162,7 +162,6 @@ class Mp4ExportWorker(QThread):
                 angles + angles[:1],
                 values + values[:1],
                 color="#003DA5",
-                marker="o",
                 alpha=0.6,
             )
             chart_axes.fill(
@@ -170,6 +169,15 @@ class Mp4ExportWorker(QThread):
                 values + values[:1],
                 color="#003DA5",
                 alpha=0.12,
+            )
+            chart_axes.scatter(
+                angles,
+                values,
+                s=14,
+                color="#003DA5",
+                edgecolors="#002B73",
+                linewidths=0.5,
+                zorder=3,
             )
             chart_axes.set_xticks(angles)
             tick_labels = chart_axes.set_xticklabels(labels, fontsize=9)

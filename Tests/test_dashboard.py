@@ -6,6 +6,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pandas as pd
+from matplotlib.collections import PathCollection
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
@@ -119,6 +120,21 @@ class TestDashboard(unittest.TestCase):
                 title_alignments[title] & Qt.AlignmentFlag.AlignHCenter
             )
 
+    def test_calendar_weekend_dates_use_the_normal_text_color(self):
+        page = self.make_page(self.sample_data())
+        calendar = page.date_input.calendarWidget()
+        expected_color = "#23364b"
+
+        for day in (Qt.DayOfWeek.Saturday, Qt.DayOfWeek.Sunday):
+            with self.subTest(day=day):
+                self.assertEqual(
+                    calendar.weekdayTextFormat(day)
+                    .foreground()
+                    .color()
+                    .name(),
+                    expected_color,
+                )
+
     def test_radar_diagrams_plot_sensor_channels_but_not_load(self):
         page = self.make_page(self.sample_data())
         expected_channel_values = {
@@ -140,6 +156,13 @@ class TestDashboard(unittest.TestCase):
                     chart.axes.lines[0].get_ydata().tolist(),
                     [expected_value, expected_value],
                 )
+                markers = next(
+                    collection
+                    for collection in chart.axes.collections
+                    if isinstance(collection, PathCollection)
+                )
+                self.assertLess(markers.get_sizes()[0], 36)
+                self.assertLess(max(markers.get_facecolors()[0][:3]), 0.7)
 
     def test_channels_count_valid_nonzero_sensor_readings_only(self):
         index = pd.to_datetime(["2025-01-01 00:00", "2025-01-01 00:05"])

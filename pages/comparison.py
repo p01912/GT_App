@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from visuals.radar_chart import RadarChart
+from pages.calendar_style import use_normal_weekend_color
 
 
 class ComparisonPage(QWidget):
@@ -125,6 +126,7 @@ class ComparisonPage(QWidget):
     def _create_time_input():
         time_input = QDateTimeEdit()
         time_input.setCalendarPopup(True)
+        use_normal_weekend_color(time_input)
         time_input.setDisplayFormat("dd/MM/yyyy HH:mm")
         time_input.setMinimumWidth(170)
         return time_input
