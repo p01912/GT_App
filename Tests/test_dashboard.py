@@ -6,8 +6,8 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pandas as pd
-from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtWidgets import QApplication, QLabel
 
 from pages.dashboard import DashboardPage
 
@@ -76,6 +76,48 @@ class TestDashboard(unittest.TestCase):
             page.short_infos[6].load_value.text(),
             "102.0 MW",
         )
+
+    def test_step_arrows_use_icons_and_keep_accessible_names(self):
+        page = self.make_page(self.sample_data())
+
+        for button, accessible_name in (
+            (page.backward_button, "Back 5 min"),
+            (page.forward_button, "Forward 5 min"),
+        ):
+            with self.subTest(accessible_name=accessible_name):
+                self.assertEqual(button.text(), "")
+                self.assertFalse(button.icon().isNull())
+                self.assertEqual(button.accessibleName(), accessible_name)
+
+    def test_date_controls_align_vertically_with_step_arrows(self):
+        page = self.make_page(self.sample_data())
+        page.resize(1200, 900)
+        page.show()
+        self.app.processEvents()
+
+        arrow_center = page.backward_button.mapTo(
+            page, page.backward_button.rect().center()
+        ).y()
+        date_center = page.date_input.mapTo(
+            page, page.date_input.rect().center()
+        ).y()
+        jump_center = page.jump_button.mapTo(
+            page, page.jump_button.rect().center()
+        ).y()
+
+        self.assertGreaterEqual(arrow_center - date_center, 1)
+        self.assertLessEqual(arrow_center - date_center, 3)
+        self.assertEqual(date_center, jump_center)
+
+        title_alignments = {
+            label.text(): label.alignment()
+            for label in page.findChildren(QLabel)
+            if label.text() in ("Step back/forward", "Jump to date")
+        }
+        for title in ("Step back/forward", "Jump to date"):
+            self.assertTrue(
+                title_alignments[title] & Qt.AlignmentFlag.AlignHCenter
+            )
 
     def test_radar_diagrams_plot_sensor_channels_but_not_load(self):
         page = self.make_page(self.sample_data())

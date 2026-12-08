@@ -70,13 +70,19 @@ class RadarChart(FigureCanvasQTAgg):
         closed_angles = angles + angles[:1]
         closed_values = valid_values + valid_values[:1]
 
-        self.axes.plot(closed_angles, closed_values, marker="o")
-        self.axes.fill(closed_angles, closed_values, alpha=0.18)
+        self.axes.plot(
+            closed_angles,
+            closed_values,
+            marker="o",
+            alpha=0.6,
+        )
+        self.axes.fill(closed_angles, closed_values, alpha=0.12)
         self.axes.set_xticks(angles)
         self.axes.set_xticklabels(
             valid_labels,
             fontsize=self._channel_label_size(len(valid_labels)),
         )
+        self._rotate_channel_labels(angles)
         self.axes.set_rlabel_position(0)
         self.draw_idle()
 
@@ -121,11 +127,12 @@ class RadarChart(FigureCanvasQTAgg):
                 linewidth=2,
                 label=name,
                 color=color,
+                alpha=0.6,
             )
             self.axes.fill(
                 closed_angles,
                 closed_values,
-                alpha=0.10,
+                alpha=0.08,
                 color=color,
             )
 
@@ -134,10 +141,12 @@ class RadarChart(FigureCanvasQTAgg):
             valid_labels,
             fontsize=self._channel_label_size(len(valid_labels)),
         )
+        self._rotate_channel_labels(angles)
         self.axes.set_rlabel_position(0)
         self.axes.legend(
-            loc="upper right",
-            bbox_to_anchor=(1.25, 1.12),
+            loc="upper center",
+            bbox_to_anchor=(0.5, -0.16),
+            ncol=2,
             fontsize=8,
         )
         self.draw_idle()
@@ -153,6 +162,12 @@ class RadarChart(FigureCanvasQTAgg):
     @staticmethod
     def _channel_label_size(count):
         return 6 if count >= 16 else 8
+
+    def _rotate_channel_labels(self, angles):
+        for label, angle in zip(self.axes.get_xticklabels(), angles):
+            rotation = math.degrees(angle) % 180 - 90
+            label.set_rotation(rotation)
+            label.set_rotation_mode("anchor")
 
     def _style_axes(self):
         self.axes.set_position([0.16, 0.16, 0.68, 0.68])

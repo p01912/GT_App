@@ -14,6 +14,7 @@ from PySide6.QtCore import (
     Qt,
 )
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QComboBox,
     QDateTimeEdit,
     QFileDialog,
@@ -79,11 +80,11 @@ class TemperaturePlaybackPage(QWidget):
         self.unit_selector.addItems(self.UNIT_PREFIXES)
         controls_layout.addWidget(self.unit_selector)
 
-        controls_layout.addWidget(QLabel("Start (UTC)"))
+        controls_layout.addWidget(QLabel("Start"))
         self.start_time_input = self._create_time_input()
         controls_layout.addWidget(self.start_time_input)
 
-        controls_layout.addWidget(QLabel("End (UTC)"))
+        controls_layout.addWidget(QLabel("End"))
         self.end_time_input = self._create_time_input()
         controls_layout.addWidget(self.end_time_input)
 
@@ -343,7 +344,7 @@ class TemperaturePlaybackPage(QWidget):
         )
         self.short_info.set_info(unit, timestamp, reading.tolist(), load_value)
         self._set_status(
-            f"{unit} | {timestamp:%Y-%m-%d %H:%M:%S} UTC | "
+            f"{unit} | {timestamp:%Y-%m-%d %H:%M:%S} | "
             f"Reading {self.current_frame_index + 1} of "
             f"{len(self.playback_data)}"
         )
@@ -395,7 +396,7 @@ class TemperaturePlaybackPage(QWidget):
             self.timer.stop()
             timestamp = self.playback_timestamps[self.current_frame_index]
             self._set_status(
-                f"Playback complete | {timestamp:%Y-%m-%d %H:%M:%S} UTC"
+                f"Playback complete | {timestamp:%Y-%m-%d %H:%M:%S}"
             )
 
     def _invalidate_playback(self, *_):

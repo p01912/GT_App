@@ -8,6 +8,7 @@ from pathlib import Path
 from Data import update_data
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -31,19 +32,26 @@ QWidget {
     font-size: 10pt;
 }
 QWidget#centralWidget {
-    background-color: #F2F8FD;
+    background-color: #EFF9FF;
 }
 QLabel#appBanner {
-    background-color: #003DA5;
-    border-bottom: 3px solid #1A5EAA;
+    background-color: #005FB8;
+    border-top-left-radius: 22px;
+    border-bottom-left-radius: 22px;
     color: white;
     font-size: 19pt;
     font-weight: 700;
-    padding: 8px;
+    padding: 10px;
+}
+QWidget#appHeader, QLabel#codeLogo {
+    background-color: #EFF9FF;
+}
+QWidget#appLogoPanel {
+    background-color: #267AC7;
 }
 QWidget#navigationSidebar {
-    background-color: #1A5EAA;
-    border-left: 1px solid #D8E2ED;
+    background-color: #267AC7;
+    border-bottom-left-radius: 34px;
 }
 QWidget#navigationSidebar QPushButton {
     background-color: transparent;
@@ -206,6 +214,14 @@ def app_resource_path(relative_path):
     return base_path / relative_path
 
 
+def _load_asset_pixmap(relative_path):
+    asset_path = app_resource_path(relative_path)
+    pixmap = QPixmap(str(asset_path))
+    if pixmap.isNull():
+        raise FileNotFoundError(f"Unable to load image asset: {asset_path}")
+    return pixmap
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
@@ -228,11 +244,41 @@ def main():
     layout = QVBoxLayout(central_widget)
     layout.setContentsMargins(0, 0, 0, 0)
 
+    header = QWidget()
+    header.setObjectName("appHeader")
+    header.setFixedHeight(88)
+    header_layout = QHBoxLayout(header)
+    header_layout.setContentsMargins(0, 0, 0, 0)
+    header_layout.setSpacing(0)
+
+    code_logo = QLabel()
+    code_logo.setObjectName("codeLogo")
+    code_logo.setFixedSize(145, 88)
+    code_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    code_logo.setPixmap(_load_asset_pixmap(Path("assets") / "code_logo.png"))
+    header_layout.addWidget(code_logo)
+    header_layout.addSpacing(12)
+
     banner = QLabel("Gas Turbine Overview")
     banner.setObjectName("appBanner")
-    banner.setAlignment(Qt.AlignCenter)
-    banner.setFixedHeight(56)
-    layout.addWidget(banner)
+    banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    banner.setFixedHeight(88)
+    header_layout.addWidget(banner, 1)
+
+    logo_panel = QWidget()
+    logo_panel.setObjectName("appLogoPanel")
+    logo_panel.setFixedWidth(190)
+    logo_layout = QHBoxLayout(logo_panel)
+    logo_layout.setContentsMargins(0, 0, 0, 0)
+    logo_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    uniper_logo = QLabel()
+    uniper_logo.setPixmap(
+        _load_asset_pixmap(Path("assets") / "uniper_logo.png")
+    )
+    uniper_logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    logo_layout.addWidget(uniper_logo)
+    header_layout.addWidget(logo_panel)
+    layout.addWidget(header)
 
     content_layout = QHBoxLayout()
     content_layout.setContentsMargins(0, 0, 0, 0)
@@ -247,7 +293,7 @@ def main():
     sidebar.setObjectName("navigationSidebar")
     sidebar.setFixedWidth(190)
     sidebar_layout = QVBoxLayout(sidebar)
-    sidebar_layout.setContentsMargins(8, 12, 8, 12)
+    sidebar_layout.setContentsMargins(8, 0, 8, 12)
     sidebar_layout.setSpacing(6)
     navigation_group = QButtonGroup(sidebar)
     navigation_group.setExclusive(True)

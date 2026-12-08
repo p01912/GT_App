@@ -2,8 +2,8 @@
 
 import re
 
-from PySide6.QtCore import QDate, Qt
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QDate, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
     QGraphicsDropShadowEffect,
     QDateEdit,
@@ -11,12 +11,47 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from visuals.radar_chart import RadarChart
 from visuals.short_info import Short_Info
+
+
+def _step_arrow_icon(direction):
+    icon = QIcon()
+    for mode, color in (
+        (QIcon.Mode.Normal, QColor("#003DA5")),
+        (QIcon.Mode.Disabled, QColor("#8EA9C9")),
+    ):
+        pixmap = QPixmap(48, 32)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(color, 4)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(pen)
+
+        path = QPainterPath()
+        if direction < 0:
+            path.moveTo(39, 16)
+            path.lineTo(9, 16)
+            path.moveTo(23, 7)
+            path.lineTo(9, 16)
+            path.lineTo(23, 25)
+        else:
+            path.moveTo(9, 16)
+            path.lineTo(39, 16)
+            path.moveTo(25, 7)
+            path.lineTo(39, 16)
+            path.lineTo(25, 25)
+        painter.drawPath(path)
+        painter.end()
+        icon.addPixmap(pixmap, mode, QIcon.State.Off)
+    return icon
 
 
 class DashboardPage(QWidget):
@@ -84,13 +119,12 @@ class DashboardPage(QWidget):
             " font-weight: bold;"
             "}"
             "#controlsCard QPushButton#stepButton {"
-            " font-size: 20pt;"
-            " font-weight: 900;"
-            " min-width: 50px;"
-            " max-width: 50px;"
-            " min-height: 36px;"
-            " max-height: 36px;"
+            " min-width: 58px;"
+            " max-width: 58px;"
+            " min-height: 42px;"
+            " max-height: 42px;"
             " padding: 0px;"
+            " text-align: center;"
             "}"
             "#controlsCard QPushButton:hover {"
             " background-color: #DCEAFF;"
@@ -130,7 +164,9 @@ class DashboardPage(QWidget):
 
         step_controls = QVBoxLayout()
         step_controls.setSpacing(4)
-        step_controls.addWidget(QLabel("Step back/forward"))
+        step_title = QLabel("Step back/forward")
+        step_title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        step_controls.addWidget(step_title)
         step_button_layout = QHBoxLayout()
         step_button_layout.setSpacing(12)
         self.backward_button, self.forward_button = self._add_step_control(
@@ -146,31 +182,39 @@ class DashboardPage(QWidget):
         button_layout.addLayout(step_controls)
 
         date_controls = QVBoxLayout()
+        date_controls.setContentsMargins(0, 0, 0, 4)
         date_controls.setSpacing(4)
-        date_controls.addWidget(QLabel("Jump to day"))
+        date_title = QLabel("Jump to date")
+        date_title.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        date_controls.addWidget(date_title)
         date_input_layout = QHBoxLayout()
+        date_input_layout.setSpacing(8)
         self.date_input = QDateEdit()
         self.date_input.setCalendarPopup(True)
         self.date_input.setDisplayFormat("dd/MM/yyyy")
+        self.date_input.setMinimumWidth(150)
+        self.date_input.setMinimumHeight(42)
+        self.date_input.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Fixed,
+        )
         if not data.empty:
             initial_date = data.index[self.current_index]
             self.date_input.setDate(
                 QDate(initial_date.year, initial_date.month, initial_date.day)
             )
         self.jump_button = QPushButton("Jump")
+        self.jump_button.setMinimumHeight(42)
         self.jump_button.clicked.connect(self._jump_to_day)
-        date_input_layout.addWidget(self.date_input)
+        date_input_layout.addWidget(self.date_input, 1)
         date_input_layout.addWidget(self.jump_button)
-        date_controls.addLayout(date_input_layout)
         self.date_status_label = QLabel()
-        date_controls.addWidget(self.date_status_label)
-        button_layout.addLayout(date_controls)
+        date_input_layout.addWidget(self.date_status_label)
+        date_controls.addLayout(date_input_layout)
+        button_layout.addStretch(1)
+        button_layout.addLayout(date_controls, 2)
 
-        controls_row = QHBoxLayout()
-        controls_row.addStretch()
-        controls_row.addWidget(controls_panel)
-        controls_row.addStretch()
-        layout.addLayout(controls_row)
+        layout.addWidget(controls_panel)
 
         chart_layout = QGridLayout()
         chart_layout.setContentsMargins(4, 4, 4, 4)
@@ -243,13 +287,13 @@ class DashboardPage(QWidget):
         control_layout.setSpacing(2)
 
         backward_button = self._add_step_button(
-            control_layout, "←", backward_step
+            control_layout, backward_step
         )
         backward_button.setToolTip(f"Back {label}")
         backward_button.setAccessibleName(f"Back {label}")
         control_layout.addWidget(QLabel(label))
         forward_button = self._add_step_button(
-            control_layout, "→", forward_step
+            control_layout, forward_step
         )
         forward_button.setToolTip(f"Forward {label}")
         forward_button.setAccessibleName(f"Forward {label}")
@@ -257,10 +301,13 @@ class DashboardPage(QWidget):
         layout.addWidget(control)
         return backward_button, forward_button
 
-    def _add_step_button(self, layout, text, step):
-        button = QPushButton(text)
+    def _add_step_button(self, layout, step):
+        button = QPushButton()
         button.setObjectName("stepButton")
         button.setProperty("variant", "secondary")
+        button.setContentsMargins(0, 0, 0, 0)
+        button.setIcon(_step_arrow_icon(step))
+        button.setIconSize(QSize(36, 24))
         button.clicked.connect(lambda: self._change_step(step))
         layout.addWidget(button)
         return button

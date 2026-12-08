@@ -6,7 +6,11 @@ a = Analysis(
     ['main.py'],
     pathex=[],
     binaries=[(imageio_ffmpeg.get_ffmpeg_exe(), 'imageio_ffmpeg/binaries')],
-    datas=[('Data/PIData.csv', 'Data')],
+    datas=[
+        ('Data/PIData.csv', 'Data'),
+        ('assets/code_logo.png', 'assets'),
+        ('assets/uniper_logo.png', 'assets'),
+    ],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

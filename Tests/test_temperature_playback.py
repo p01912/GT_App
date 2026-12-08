@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pandas as pd
 from PySide6.QtCore import QCoreApplication, QEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QAbstractSpinBox, QLabel
 
 from pages.temperature_playback import TemperaturePlaybackPage
 from visuals.video_export import Mp4ExportWorker
@@ -89,6 +89,7 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         self.assertEqual(page.short_info.channels_value.text(), "2/2")
         self.assertEqual(page.timer.interval(), 16)
         self.assertTrue(page.timer.isActive())
+        self.assertNotIn("UTC", page.status_label.text())
 
         page.elapsed_before_pause_ms = 2000
         page._advance_playback()
@@ -124,6 +125,25 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
 
         self.assertIn("Start time must be earlier", page.status_label.text())
         self.assertFalse(page.timer.isActive())
+
+    def test_duration_has_spin_buttons_and_controls_omit_utc_labels(self):
+        page = self.make_page()
+
+        self.assertEqual(
+            page.duration_input.buttonSymbols(),
+            QAbstractSpinBox.ButtonSymbols.UpDownArrows,
+        )
+        self.assertEqual(
+            [
+                label.text()
+                for label in page.findChildren(QLabel)
+                if label.text() in ("Start", "End")
+            ],
+            ["Start", "End"],
+        )
+        self.assertFalse(
+            any("UTC" in label.text() for label in page.findChildren(QLabel))
+        )
 
     # Pause stops the timer, Play resumes it, and Restart resets playback to
     # the first reading.

@@ -163,15 +163,20 @@ class Mp4ExportWorker(QThread):
                 values + values[:1],
                 color="#003DA5",
                 marker="o",
+                alpha=0.6,
             )
             chart_axes.fill(
                 angles + angles[:1],
                 values + values[:1],
                 color="#003DA5",
-                alpha=0.25,
+                alpha=0.12,
             )
             chart_axes.set_xticks(angles)
-            chart_axes.set_xticklabels(labels, fontsize=9)
+            tick_labels = chart_axes.set_xticklabels(labels, fontsize=9)
+            for label, angle in zip(tick_labels, angles):
+                rotation = math.degrees(angle) % 180 - 90
+                label.set_rotation(rotation)
+                label.set_rotation_mode("anchor")
             chart_axes.set_rlabel_position(0)
         else:
             chart_axes.text(
@@ -231,7 +236,7 @@ class Mp4ExportWorker(QThread):
         info_axes.text(
             0.08,
             0.15,
-            f"{timestamp:%Y-%m-%d %H:%M} UTC",
+            f"{timestamp:%Y-%m-%d %H:%M}",
             fontsize=10,
             color="#555555",
             transform=info_axes.transAxes,
