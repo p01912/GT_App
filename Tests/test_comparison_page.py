@@ -6,7 +6,8 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pandas as pd
-from PySide6.QtCore import QCoreApplication, QEvent
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 
@@ -134,6 +135,62 @@ class TestComparisonPage(unittest.TestCase):
             page.chart.axes.lines[0].get_color(),
             page.chart.SERIES_COLORS[0],
         )
+
+    def test_datetime_input_accepts_full_text_and_steps_time_sections(self):
+        page = self.make_page()
+        time_input = page.timestamp_input
+        time_input.setDateTimeRange(
+            page._as_qdatetime(pd.Timestamp("2025-01-01 00:00:00")),
+            page._as_qdatetime(pd.Timestamp("2025-01-02 00:00:00")),
+        )
+        time_input.editor.setText("01/01/2025 00:05")
+        time_input.editor.setCursorPosition(11)
+        QTest.keyClick(time_input.editor, Qt.Key.Key_Up)
+        self.assertEqual(
+            time_input.dateTime().toString("yyyy-MM-dd HH:mm"),
+            "2025-01-01 01:05",
+        )
+
+        time_input.editor.setCursorPosition(14)
+        QTest.keyClick(time_input.editor, Qt.Key.Key_Down)
+        self.assertEqual(
+            time_input.dateTime().toString("yyyy-MM-dd HH:mm"),
+            "2025-01-01 01:04",
+        )
+
+        time_input.editor.setText("2025-01-01 00:05")
+        page.add_button.click()
+        self.assertEqual(page.series[0]["values"], [20.0, 25.0])
+
+    def test_invalid_full_datetime_entry_is_reported(self):
+        page = self.make_page()
+        page.timestamp_input.editor.setText("not a date")
+        page.add_button.click()
+
+        self.assertEqual(page.series, [])
+        self.assertIn("valid date/time", page.status_label.text())
+
+    def test_radial_axis_limit_is_editable_and_persists_across_plots(self):
+        page = self.make_page()
+        chart = page.chart
+        self.assertEqual(chart.radial_maximum, 1000)
+
+        chart.plot_reading(["U6_CT101"], [1200], "2025-01-01")
+        self.assertEqual(chart.axes.get_rmax(), 1000)
+        self.assertTrue(
+            all(
+                not label.get_visible()
+                for label in chart.axes.get_yticklabels()
+            )
+        )
+
+        chart.set_radial_maximum(1500)
+        self.assertEqual(chart.axes.get_rmax(), 1500)
+
+        chart.plot_series(["U6_CT101"], [("Graph", [1400])])
+        self.assertEqual(chart.axes.get_rmax(), 1500)
+        with self.assertRaises(ValueError):
+            chart.set_radial_maximum(0)
 
     def test_sidebar_move_buttons_set_plot_order(self):
         page = self.make_page()

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMainWindow,
     QPushButton,
     QStackedWidget,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
 from pages.dashboard import DashboardPage
 from pages.temperature_playback import TemperaturePlaybackPage
 from pages.comparison import ComparisonPage
+from visuals.radar_chart import RadarChart
 
 APP_STYLESHEET = """
 QWidget {
@@ -69,6 +71,25 @@ QWidget#navigationSidebar QPushButton:checked {
     background-color: #003DA5;
     border-left: 3px solid #BDD2ED;
     color: white;
+}
+QWidget#navigationSidebar QLabel#radialAxisMaximumLabel {
+    color: #EAF2FC;
+    font-weight: 700;
+    padding: 8px 8px 0;
+}
+QWidget#navigationSidebar QLineEdit#radialAxisMaximum {
+    background-color: #EAF2FC;
+    border: 1px solid #BDD2ED;
+    color: #003DA5;
+    font-weight: 700;
+}
+QWidget#navigationSidebar QLineEdit#radialAxisMaximum:focus {
+    border: 2px solid #BDD2ED;
+}
+QWidget#navigationSidebar QLineEdit#radialAxisMaximum[invalid="true"] {
+    background-color: #FFF7F6;
+    border-color: #E5B8B3;
+    color: #A33B32;
 }
 QPushButton {
     background-color: #003DA5;
@@ -346,10 +367,19 @@ def main():
     main_layout.addWidget(header)
 
     page_stack = QStackedWidget()
-    page_stack.addWidget(DashboardPage(data))
-    page_stack.addWidget(TemperaturePlaybackPage(data))
-    page_stack.addWidget(ComparisonPage(data))
+    pages = (
+        DashboardPage(data),
+        TemperaturePlaybackPage(data),
+        ComparisonPage(data),
+    )
+    for page in pages:
+        page_stack.addWidget(page)
     main_layout.addWidget(page_stack, 1)
+    radar_charts = [
+        chart
+        for page in pages
+        for chart in page.findChildren(RadarChart)
+    ]
 
     sidebar = QWidget()
     sidebar.setObjectName("navigationSidebar")
@@ -379,6 +409,58 @@ def main():
             )
         )
         sidebar_layout.addWidget(button)
+
+    radial_maximum_label = QLabel("Radar axis maximum")
+    radial_maximum_label.setObjectName("radialAxisMaximumLabel")
+    sidebar_layout.addWidget(radial_maximum_label)
+    radial_maximum_input = QLineEdit(
+        str(RadarChart.DEFAULT_RADIAL_MAX)
+    )
+    radial_maximum_input.setObjectName("radialAxisMaximum")
+    radial_maximum_input.setMaxLength(10)
+    radial_maximum_input.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    radial_maximum_input.setToolTip(
+        "Enter a positive whole number and press Enter to set the maximum "
+        "radial-axis value for all charts."
+    )
+    sidebar_layout.addWidget(radial_maximum_input)
+
+    def show_radial_input_error(message):
+        radial_maximum_input.setProperty("invalid", True)
+        radial_maximum_input.style().unpolish(radial_maximum_input)
+        radial_maximum_input.style().polish(radial_maximum_input)
+        radial_maximum_input.update()
+        radial_maximum_input.setToolTip(message)
+
+    def apply_radial_maximum():
+        text = radial_maximum_input.text().strip()
+        if not text.isdecimal():
+            show_radial_input_error(
+                "Enter a positive whole number for the radial-axis maximum."
+            )
+            return
+
+        maximum = int(text)
+        if not 1 <= maximum <= RadarChart.MAX_RADIAL_MAX:
+            show_radial_input_error(
+                f"Enter a whole number between 1 and "
+                f"{RadarChart.MAX_RADIAL_MAX}."
+            )
+            return
+
+        radial_maximum_input.setProperty("invalid", False)
+        radial_maximum_input.style().unpolish(radial_maximum_input)
+        radial_maximum_input.style().polish(radial_maximum_input)
+        radial_maximum_input.update()
+        radial_maximum_input.setText(str(maximum))
+        radial_maximum_input.setToolTip(
+            "Enter a positive whole number and press Enter to set the maximum "
+            "radial-axis value for all charts."
+        )
+        for chart in radar_charts:
+            chart.set_radial_maximum(maximum)
+
+    radial_maximum_input.editingFinished.connect(apply_radial_maximum)
     sidebar_layout.addStretch()
 
     content_layout.addWidget(main_column, 1)

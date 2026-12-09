@@ -13,6 +13,8 @@ class RadarChart(FigureCanvasQTAgg):
     """Render a polar chart of numeric tag values."""
 
     clicked = Signal(str)
+    DEFAULT_RADIAL_MAX = 1000
+    MAX_RADIAL_MAX = 1_000_000_000
     SERIES_COLORS = (
         "#003DA5",
         "#00A5A8",
@@ -32,9 +34,22 @@ class RadarChart(FigureCanvasQTAgg):
         if parent is not None:
             self.setParent(parent)
 
+        self.radial_maximum = self.DEFAULT_RADIAL_MAX
+        self.axes.set_rlim(0, self.radial_maximum)
+
+    def set_radial_maximum(self, maximum: int):
+        if not 1 <= maximum <= self.MAX_RADIAL_MAX:
+            raise ValueError(
+                f"Radial maximum must be between 1 and {self.MAX_RADIAL_MAX}."
+            )
+        self.radial_maximum = maximum
+        self.axes.set_rlim(0, self.radial_maximum)
+        self.draw_idle()
+
     def show_empty(self, message):
         self.axes.clear()
         self._style_axes()
+        self.axes.set_rlim(0, self.radial_maximum)
         self.axes.text(
             0.5,
             0.5,
@@ -63,6 +78,7 @@ class RadarChart(FigureCanvasQTAgg):
 
         self.axes.clear()
         self._style_axes()
+        self.axes.set_rlim(0, self.radial_maximum)
         if not valid_readings:
             self.show_empty("No numeric readings to display.")
             return
@@ -109,6 +125,7 @@ class RadarChart(FigureCanvasQTAgg):
 
         self.axes.clear()
         self._style_axes()
+        self.axes.set_rlim(0, self.radial_maximum)
         if not valid_labels:
             self.show_empty("No numeric readings to display.")
             return
@@ -182,7 +199,7 @@ class RadarChart(FigureCanvasQTAgg):
         )
 
     def _style_axes(self):
-        self.axes.set_position([0.16, 0.16, 0.68, 0.68])
+        self.axes.set_position([0.16, 0.12, 0.68, 0.64])
         self.axes.set_facecolor("#FBFCFE")
         self.axes.spines["polar"].set_color("#B9C8D7")
         self.axes.grid(color="#DCE5EE", linewidth=0.8)
@@ -190,6 +207,7 @@ class RadarChart(FigureCanvasQTAgg):
             axis="y",
             colors="#77889A",
             labelsize=6,
+            labelleft=False,
         )
         self.axes.tick_params(
             axis="x",

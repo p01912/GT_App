@@ -147,6 +147,8 @@ class TestDashboard(unittest.TestCase):
         for asset, expected_value in expected_channel_values.items():
             with self.subTest(asset=asset):
                 chart = page.charts[asset]
+                self.assertEqual(chart.radial_maximum, 1000)
+                self.assertEqual(chart.axes.get_rmax(), 1000)
                 labels = [
                     label.get_text()
                     for label in chart.axes.get_xticklabels()

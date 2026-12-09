@@ -75,6 +75,8 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
 
         page.play_button.click()
 
+        self.assertEqual(page.chart.radial_maximum, 1000)
+        self.assertEqual(page.chart.axes.get_rmax(), 1000)
         labels = [
             label.get_text()
             for label in page.chart.axes.get_xticklabels()
