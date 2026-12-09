@@ -4,7 +4,8 @@ import re
 
 import pandas as pd
 
-from PySide6.QtCore import QDate, QDateTime, Qt, QTime
+from PySide6.QtCore import QDate, QDateTime, QSize, Qt, QTime
+from PySide6.QtGui import QIcon, QPainter, QPixmap, QColor
 from PySide6.QtWidgets import (
     QComboBox,
     QDateTimeEdit,
@@ -102,12 +103,37 @@ class ComparisonPage(QWidget):
         series_title = QLabel("Graphs")
         series_title.setObjectName("sectionTitle")
         series_layout.addWidget(series_title)
+        series_layout.addWidget(
+            QLabel("Plot order follows this list; lower items draw on top.")
+        )
         self.series_list = QListWidget()
+        self.series_list.setIconSize(QSize(6, 18))
+        self.series_list.currentRowChanged.connect(
+            self._update_reorder_button_state
+        )
         series_layout.addWidget(self.series_list)
+        reorder_buttons = QHBoxLayout()
+        self.move_up_button = QPushButton("Move up")
+        self.move_up_button.clicked.connect(
+            lambda checked=False: self.move_selected_series(-1)
+        )
+        reorder_buttons.addWidget(self.move_up_button)
+        self.move_down_button = QPushButton("Move down")
+        self.move_down_button.clicked.connect(
+            lambda checked=False: self.move_selected_series(1)
+        )
+        reorder_buttons.addWidget(self.move_down_button)
+        series_layout.addLayout(reorder_buttons)
+        self.bring_to_front_button = QPushButton("Bring to front")
+        self.bring_to_front_button.clicked.connect(
+            self.bring_selected_series_to_front
+        )
+        series_layout.addWidget(self.bring_to_front_button)
         self.remove_button = QPushButton("Remove selected")
         self.remove_button.setProperty("variant", "danger")
         self.remove_button.clicked.connect(self.remove_selected_series)
         series_layout.addWidget(self.remove_button)
+        self._update_reorder_button_state()
         content.addWidget(series_panel, 1)
         layout.addLayout(content, 1)
 
@@ -250,9 +276,47 @@ class ComparisonPage(QWidget):
             "description": description,
         }
         self.series.append(series_item)
-        self.series_list.addItem(QListWidgetItem(description))
+        list_item = QListWidgetItem(name)
+        list_item.setToolTip(description)
+        self.series_list.addItem(list_item)
+        self.series_list.setCurrentRow(self.series_list.count() - 1)
         self.name_input.clear()
         self.status_label.setText(f"Added {description}.")
+        self.refresh_chart()
+
+    def _update_reorder_button_state(self, *_):
+        row = self.series_list.currentRow()
+        self.move_up_button.setEnabled(row > 0)
+        self.move_down_button.setEnabled(
+            0 <= row < self.series_list.count() - 1
+        )
+        self.bring_to_front_button.setEnabled(
+            0 <= row < self.series_list.count() - 1
+        )
+
+    def move_selected_series(self, offset):
+        source_row = self.series_list.currentRow()
+        self._move_series_to_row(source_row, source_row + offset)
+
+    def bring_selected_series_to_front(self):
+        source_row = self.series_list.currentRow()
+        destination_row = len(self.series) - 1
+        self._move_series_to_row(source_row, destination_row)
+
+    def _move_series_to_row(self, source_row, destination_row):
+        if not 0 <= source_row < len(self.series):
+            return
+        if not 0 <= destination_row < len(self.series):
+            return
+
+        series_item = self.series.pop(source_row)
+        self.series.insert(destination_row, series_item)
+        list_item = self.series_list.takeItem(source_row)
+        self.series_list.insertItem(destination_row, list_item)
+        self.series_list.setCurrentRow(destination_row)
+        self.status_label.setText(
+            f"Moved {series_item['name']} to position {destination_row + 1}."
+        )
         self.refresh_chart()
 
     def remove_selected_series(self):
@@ -270,7 +334,25 @@ class ComparisonPage(QWidget):
             del self.series[index]
             self.refresh_chart()
 
+    @staticmethod
+    def _series_color_icon(color):
+        pixmap = QPixmap(6, 18)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color))
+        painter.drawRoundedRect(0, 0, 6, 18, 2, 2)
+        painter.end()
+        return QIcon(pixmap)
+
     def refresh_chart(self):
+        for index in range(self.series_list.count()):
+            color = self.chart.SERIES_COLORS[index]
+            self.series_list.item(index).setIcon(
+                self._series_color_icon(color)
+            )
+
         if not self.series:
             self.chart.show_empty("Add a graph to compare unit temperatures.")
             return
@@ -285,7 +367,7 @@ class ComparisonPage(QWidget):
 
         channel_labels = labels
         plot_series = [
-            (item["description"], item["values"])
+            (item["name"], item["values"])
             for item in self.series
         ]
         self.chart.plot_series(channel_labels, plot_series)
@@ -304,7 +386,7 @@ class ComparisonPage(QWidget):
             values_by_tag = dict(zip(item["tags"], item["values"]))
             plot_series.append(
                 (
-                    item["description"],
+                    item["name"],
                     [values_by_tag.get(label, float("nan")) for label in labels],
                 )
             )

@@ -13,6 +13,16 @@ class RadarChart(FigureCanvasQTAgg):
     """Render a polar chart of numeric tag values."""
 
     clicked = Signal(str)
+    SERIES_COLORS = (
+        "#003DA5",
+        "#00A5A8",
+        "#F39C12",
+        "#D55E00",
+        "#7A68B5",
+        "#2CA02C",
+        "#C44E52",
+        "#17A2B8",
+    )
 
     def __init__(self, asset_name=None, parent=None):
         self.asset_name = asset_name
@@ -105,10 +115,7 @@ class RadarChart(FigureCanvasQTAgg):
 
         angles = self._channel_angles(len(valid_labels))
         closed_angles = angles + angles[:1]
-        colors = itertools.cycle(
-            ("#003DA5", "#00A5A8", "#F39C12", "#D55E00",
-             "#7A68B5", "#2CA02C", "#C44E52", "#17A2B8")
-        )
+        colors = itertools.cycle(self.SERIES_COLORS)
 
         for name, values in series_values:
             valid_values = []
@@ -143,12 +150,6 @@ class RadarChart(FigureCanvasQTAgg):
         )
         self._rotate_channel_labels(angles)
         self.axes.set_rlabel_position(0)
-        self.axes.legend(
-            loc="upper center",
-            bbox_to_anchor=(0.5, -0.16),
-            ncol=2,
-            fontsize=8,
-        )
         self.draw_idle()
 
     @staticmethod

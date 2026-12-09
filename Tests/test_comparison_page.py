@@ -58,7 +58,12 @@ class TestComparisonPage(unittest.TestCase):
 
         self.assertEqual(len(page.series), 1)
         self.assertEqual(page.series[0]["values"], [20.0, 25.0])
-        self.assertIn("Exact U6", page.series_list.item(0).text())
+        self.assertEqual(page.series_list.item(0).text(), "Exact U6")
+        self.assertEqual(
+            page.series_list.item(0).toolTip(),
+            "Exact U6 - Unit 6 - 01/01/25 00:05",
+        )
+        self.assertEqual(page.chart.axes.lines[0].get_label(), "Exact U6")
 
         page.name_input.setText("Average U7")
         page.unit_selector.setCurrentText("Unit 7")
@@ -73,6 +78,33 @@ class TestComparisonPage(unittest.TestCase):
 
         self.assertEqual(len(page.series), 2)
         self.assertEqual(page.series[1]["values"], [50.0, 55.0])
+        self.assertEqual(page.series_list.item(1).text(), "Average U7")
+        self.assertEqual(
+            page.series_list.item(1).toolTip(),
+            "Average U7 - Unit 7 - Average 01/01/25 00:00 to 01/01/25 00:10",
+        )
+        self.assertEqual(
+            [line.get_label() for line in page.chart.axes.lines],
+            ["Exact U6", "Average U7"],
+        )
+        expected_colors = page.chart.SERIES_COLORS[:2]
+        self.assertEqual(
+            [
+                page.series_list.item(row)
+                .icon()
+                .pixmap(page.series_list.iconSize())
+                .toImage()
+                .pixelColor(3, 9)
+                .name()
+                for row in range(page.series_list.count())
+            ],
+            [color.lower() for color in expected_colors],
+        )
+        self.assertEqual(
+            [line.get_color() for line in page.chart.axes.lines],
+            list(expected_colors),
+        )
+        self.assertIsNone(page.chart.axes.get_legend())
 
     def test_remove_series_updates_chart_and_enforces_limit(self):
         page = self.make_page()
@@ -89,3 +121,84 @@ class TestComparisonPage(unittest.TestCase):
         page.series_list.setCurrentRow(0)
         page.remove_button.click()
         self.assertEqual(len(page.series), 7)
+        self.assertEqual(
+            page.series_list.item(0)
+            .icon()
+            .pixmap(page.series_list.iconSize())
+            .toImage()
+            .pixelColor(3, 9)
+            .name(),
+            page.chart.SERIES_COLORS[0].lower(),
+        )
+        self.assertEqual(
+            page.chart.axes.lines[0].get_color(),
+            page.chart.SERIES_COLORS[0],
+        )
+
+    def test_sidebar_move_buttons_set_plot_order(self):
+        page = self.make_page()
+        for name, unit in (("First", "Unit 6"), ("Second", "Unit 7")):
+            page.name_input.setText(name)
+            page.unit_selector.setCurrentText(unit)
+            page.add_button.click()
+
+        self.assertTrue(page.move_up_button.isEnabled())
+        self.assertFalse(page.move_down_button.isEnabled())
+        page.move_up_button.click()
+
+        self.assertEqual(
+            [page.series_list.item(row).text() for row in range(2)],
+            ["Second", "First"],
+        )
+        self.assertEqual(
+            [line.get_label() for line in page.chart.axes.lines],
+            ["Second", "First"],
+        )
+        self.assertEqual(
+            [line.get_color() for line in page.chart.axes.lines],
+            list(page.chart.SERIES_COLORS[:2]),
+        )
+        self.assertFalse(page.move_up_button.isEnabled())
+        self.assertTrue(page.move_down_button.isEnabled())
+
+        page.move_down_button.click()
+        self.assertEqual(
+            [line.get_label() for line in page.chart.axes.lines],
+            ["First", "Second"],
+        )
+        self.assertTrue(page.move_up_button.isEnabled())
+        self.assertFalse(page.move_down_button.isEnabled())
+
+    def test_bring_selected_series_to_front(self):
+        page = self.make_page()
+        for name, unit in (
+            ("First", "Unit 6"),
+            ("Second", "Unit 7"),
+            ("Third", "Unit 6"),
+        ):
+            page.name_input.setText(name)
+            page.unit_selector.setCurrentText(unit)
+            page.add_button.click()
+
+        page.series_list.setCurrentRow(0)
+        self.assertTrue(page.bring_to_front_button.isEnabled())
+        page.bring_to_front_button.click()
+
+        order = ["Second", "Third", "First"]
+        self.assertEqual(
+            [page.series_list.item(row).text() for row in range(3)],
+            order,
+        )
+        self.assertEqual(
+            [line.get_label() for line in page.chart.axes.lines],
+            order,
+        )
+        self.assertEqual(
+            [line.get_color() for line in page.chart.axes.lines],
+            list(page.chart.SERIES_COLORS[:3]),
+        )
+        self.assertEqual(
+            page.series_list.item(2).toolTip().split(" - ")[0],
+            "First",
+        )
+        self.assertFalse(page.bring_to_front_button.isEnabled())
