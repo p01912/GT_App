@@ -10,6 +10,8 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from pages.date_time_utils import as_qdatetime
+
 
 class TestComparisonPage(unittest.TestCase):
     @classmethod
@@ -53,8 +55,14 @@ class TestComparisonPage(unittest.TestCase):
         page.unit_selector.setCurrentText("Unit 6")
         page.mode_selector.setCurrentText("Exact time")
         page.timestamp_input.setDateTime(
-            page._as_qdatetime(pd.Timestamp("2025-01-01 00:05:00"))
+            as_qdatetime(pd.Timestamp("2025-01-01 00:05:00"))
         )
+        page.add_button.click()
+
+        self.assertEqual(page.series, [])
+        self.assertIn("Apply the time selection", page.status_label.text())
+
+        page.apply_time_button.click()
         page.add_button.click()
 
         self.assertEqual(len(page.series), 1)
@@ -70,11 +78,12 @@ class TestComparisonPage(unittest.TestCase):
         page.unit_selector.setCurrentText("Unit 7")
         page.mode_selector.setCurrentText("Average range")
         page.start_time_input.setDateTime(
-            page._as_qdatetime(pd.Timestamp("2025-01-01 00:00:00"))
+            as_qdatetime(pd.Timestamp("2025-01-01 00:00:00"))
         )
         page.end_time_input.setDateTime(
-            page._as_qdatetime(pd.Timestamp("2025-01-01 00:10:00"))
+            as_qdatetime(pd.Timestamp("2025-01-01 00:10:00"))
         )
+        page.apply_time_button.click()
         page.add_button.click()
 
         self.assertEqual(len(page.series), 2)
@@ -140,8 +149,8 @@ class TestComparisonPage(unittest.TestCase):
         page = self.make_page()
         time_input = page.timestamp_input
         time_input.setDateTimeRange(
-            page._as_qdatetime(pd.Timestamp("2025-01-01 00:00:00")),
-            page._as_qdatetime(pd.Timestamp("2025-01-02 00:00:00")),
+            as_qdatetime(pd.Timestamp("2025-01-01 00:00:00")),
+            as_qdatetime(pd.Timestamp("2025-01-02 00:00:00")),
         )
         time_input.editor.setText("01/01/2025 00:05")
         time_input.editor.setCursorPosition(11)
@@ -159,16 +168,19 @@ class TestComparisonPage(unittest.TestCase):
         )
 
         time_input.editor.setText("2025-01-01 00:05")
+        page.apply_time_button.click()
         page.add_button.click()
         self.assertEqual(page.series[0]["values"], [20.0, 25.0])
 
     def test_invalid_full_datetime_entry_is_reported(self):
         page = self.make_page()
         page.timestamp_input.editor.setText("not a date")
+        page.apply_time_button.click()
+
+        self.assertIn("valid date/time", page.status_label.text())
         page.add_button.click()
 
         self.assertEqual(page.series, [])
-        self.assertIn("valid date/time", page.status_label.text())
 
     def test_radial_axis_limit_is_editable_and_persists_across_plots(self):
         page = self.make_page()

@@ -4,11 +4,10 @@ import re
 
 import pandas as pd
 
-from PySide6.QtCore import QDate, QDateTime, QPoint, QSize, Qt, QTime, Signal
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
-    QCalendarWidget,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -20,149 +19,11 @@ from PySide6.QtWidgets import (
 )
 
 from visuals.radar_chart import RadarChart
-from pages.calendar_style import use_normal_weekend_color_on_calendar
-
-
-class _DateTimeLineEdit(QLineEdit):
-    sectionStepRequested = Signal(int)
-
-    def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down):
-            step = 1 if event.key() == Qt.Key.Key_Up else -1
-            self.sectionStepRequested.emit(step)
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-
-class DateTimeInput(QWidget):
-    """Directly editable date/time field with calendar and section stepping."""
-
-    DISPLAY_FORMAT = "dd/MM/yyyy HH:mm"
-    ISO_FORMAT = "yyyy-MM-dd HH:mm"
-
-    def __init__(self):
-        super().__init__()
-        self._minimum = QDateTime()
-        self._maximum = QDateTime()
-
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(4)
-
-        self.editor = _DateTimeLineEdit()
-        self.editor.setPlaceholderText(self.DISPLAY_FORMAT)
-        self.editor.setMaxLength(len("dd/MM/yyyy HH:mm"))
-        self.editor.setMinimumWidth(150)
-        self.editor.setToolTip(
-            "Type or paste dd/MM/yyyy HH:mm or yyyy-MM-dd HH:mm. "
-            "Use Up/Down to adjust the field at the cursor."
-        )
-        self.editor.editingFinished.connect(self._normalize_input)
-        self.editor.sectionStepRequested.connect(self._step_current_section)
-        layout.addWidget(self.editor, 1)
-
-        self.calendar_button = QPushButton("Date")
-        self.calendar_button.setToolTip("Choose a date from the calendar")
-        self.calendar_button.clicked.connect(self._show_calendar)
-        layout.addWidget(self.calendar_button)
-
-        self.calendar = QCalendarWidget(self)
-        self.calendar.setWindowFlags(Qt.WindowType.Popup)
-        self.calendar.clicked.connect(self._select_date)
-        use_normal_weekend_color_on_calendar(self.calendar)
-
-    @classmethod
-    def _parse(cls, text):
-        for date_format in (cls.DISPLAY_FORMAT, cls.ISO_FORMAT):
-            value = QDateTime.fromString(text.strip(), date_format)
-            if value.isValid():
-                return value
-        return QDateTime()
-
-    def dateTime(self):
-        return self._parse(self.editor.text())
-
-    def isValid(self):
-        value = self.dateTime()
-        return (
-            value.isValid()
-            and (not self._minimum.isValid() or value >= self._minimum)
-            and (not self._maximum.isValid() or value <= self._maximum)
-        )
-
-    def setDateTime(self, value):
-        if not value.isValid():
-            self.editor.clear()
-            return
-        if self._minimum.isValid() and value < self._minimum:
-            value = self._minimum
-        if self._maximum.isValid() and value > self._maximum:
-            value = self._maximum
-        self.editor.setText(value.toString(self.DISPLAY_FORMAT))
-        self.calendar.setSelectedDate(value.date())
-
-    def setDateTimeRange(self, minimum, maximum):
-        self._minimum = minimum
-        self._maximum = maximum
-        if minimum.isValid():
-            self.calendar.setMinimumDate(minimum.date())
-        if maximum.isValid():
-            self.calendar.setMaximumDate(maximum.date())
-
-        value = self.dateTime()
-        if value.isValid():
-            self.setDateTime(value)
-
-    def _normalize_input(self):
-        if self.isValid():
-            self.setDateTime(self.dateTime())
-
-    def _show_calendar(self):
-        value = self.dateTime()
-        if value.isValid():
-            selected_date = value.date()
-        else:
-            selected_date = QDate.currentDate()
-        self.calendar.setSelectedDate(selected_date)
-        self.calendar.move(
-            self.calendar_button.mapToGlobal(
-                QPoint(0, self.calendar_button.height())
-            )
-        )
-        self.calendar.show()
-
-    def _select_date(self, date):
-        value = self.dateTime()
-        time = value.time() if value.isValid() else QTime(0, 0)
-        self.setDateTime(QDateTime(date, time))
-        self.calendar.hide()
-
-    def _step_current_section(self, step):
-        value = self.dateTime()
-        if not value.isValid():
-            return
-
-        position = self.editor.cursorPosition()
-        if position < 3:
-            new_value = QDateTime(value.date().addDays(step), value.time())
-        elif position < 6:
-            new_value = QDateTime(value.date().addMonths(step), value.time())
-        elif position < 11:
-            new_value = QDateTime(value.date().addYears(step), value.time())
-        elif position < 14:
-            new_value = value.addSecs(step * 60 * 60)
-        else:
-            new_value = value.addSecs(step * 60)
-
-        if (
-            (self._minimum.isValid() and new_value < self._minimum)
-            or (self._maximum.isValid() and new_value > self._maximum)
-        ):
-            return
-
-        self.setDateTime(new_value)
-        self.editor.setCursorPosition(position)
+from pages.date_time_utils import (
+    DateTimeInput,
+    configure_time_inputs,
+    input_timestamp,
+)
 
 
 class ComparisonPage(QWidget):
@@ -228,6 +89,9 @@ class ComparisonPage(QWidget):
         self.end_time_input = self._create_time_input()
         time_row.addWidget(self.end_time_input)
 
+        self.apply_time_button = QPushButton("Apply time")
+        self.apply_time_button.clicked.connect(self._confirm_time_selection)
+        time_row.addWidget(self.apply_time_button)
         time_row.addStretch()
         controls_layout.addLayout(time_row)
         layout.addWidget(controls)
@@ -280,8 +144,31 @@ class ComparisonPage(QWidget):
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.status_label)
 
-        self._set_time_bounds()
-        self._set_initial_range()
+        configure_time_inputs(
+            self.timestamps,
+            self.start_time_input,
+            self.end_time_input,
+            self.timestamp_input,
+        )
+        self.confirmed_time_selection = (
+            (
+                "Exact time",
+                input_timestamp(self.timestamp_input),
+            )
+            if not self.timestamps.empty
+            else None
+        )
+        for time_input in (
+            self.timestamp_input,
+            self.start_time_input,
+            self.end_time_input,
+        ):
+            time_input.dateTimeChanged.connect(
+                self._invalidate_time_confirmation
+            )
+        self.mode_selector.currentTextChanged.connect(
+            self._invalidate_time_confirmation
+        )
         self.mode_selector.currentTextChanged.connect(self._update_mode_visibility)
         self._update_mode_visibility(self.mode_selector.currentText())
         self.chart.show_empty("Add a graph to compare unit temperatures.")
@@ -291,51 +178,6 @@ class ComparisonPage(QWidget):
         time_input = DateTimeInput()
         time_input.setMinimumWidth(205)
         return time_input
-
-    @staticmethod
-    def _as_qdatetime(timestamp):
-        timestamp = pd.Timestamp(timestamp)
-        return QDateTime(
-            QDate(timestamp.year, timestamp.month, timestamp.day),
-            QTime(timestamp.hour, timestamp.minute, timestamp.second),
-        )
-
-    def _set_time_bounds(self):
-        if self.timestamps.empty:
-            now = QDateTime.currentDateTime()
-            for time_input in (
-                self.timestamp_input,
-                self.start_time_input,
-                self.end_time_input,
-            ):
-                time_input.setDateTime(now)
-            return
-
-        earliest = self.timestamps.min().tz_convert(None)
-        latest = self.timestamps.max().tz_convert(None)
-        minimum = self._as_qdatetime(earliest)
-        maximum = self._as_qdatetime(latest)
-        for time_input in (
-            self.timestamp_input,
-            self.start_time_input,
-            self.end_time_input,
-        ):
-            time_input.setDateTimeRange(minimum, maximum)
-
-    def _set_initial_range(self):
-        if self.timestamps.empty:
-            return
-        latest = self.timestamps.max().tz_convert(None)
-        earliest = self.timestamps.min().tz_convert(None)
-        start = max(earliest, latest - pd.Timedelta(hours=1))
-        self.timestamp_input.setDateTime(self._as_qdatetime(latest))
-        self.start_time_input.setDateTime(self._as_qdatetime(start))
-        self.end_time_input.setDateTime(self._as_qdatetime(latest))
-
-    @staticmethod
-    def _input_timestamp(time_input):
-        value = time_input.dateTime().toString("yyyy-MM-dd HH:mm:ss")
-        return pd.Timestamp(value, tz="UTC")
 
     def _update_mode_visibility(self, mode):
         exact = mode == "Exact time"
@@ -349,6 +191,55 @@ class ComparisonPage(QWidget):
         for label in self.findChildren(QLabel):
             if label.text() in ("Start", "End"):
                 label.setVisible(average)
+
+    def _invalidate_time_confirmation(self, *_):
+        self.confirmed_time_selection = None
+
+    def _confirm_time_selection(self):
+        if self.timestamps.empty:
+            self.status_label.setText("No timestamped data is available.")
+            return
+
+        mode = self.mode_selector.currentText()
+        time_inputs = (
+            (self.timestamp_input,)
+            if mode == "Exact time"
+            else (self.start_time_input, self.end_time_input)
+        )
+        for time_input in time_inputs:
+            if time_input.commit():
+                continue
+            self.status_label.setText(
+                "Enter a valid date/time in dd/MM/yyyy HH:mm or "
+                "yyyy-MM-dd HH:mm, within the available data range."
+            )
+            time_input.editor.setFocus()
+            time_input.editor.selectAll()
+            return
+
+        if mode == "Exact time":
+            timestamp = input_timestamp(self.timestamp_input)
+            self.confirmed_time_selection = (mode, timestamp)
+            self.status_label.setText(
+                f"Time applied: {timestamp.strftime('%d/%m/%Y %H:%M')}."
+            )
+            return
+
+        start = input_timestamp(self.start_time_input)
+        end = input_timestamp(self.end_time_input)
+        if start > end:
+            self.confirmed_time_selection = None
+            self.status_label.setText(
+                "Start time must be earlier than or equal to end time."
+            )
+            return
+
+        self.confirmed_time_selection = (mode, start, end)
+        self.status_label.setText(
+            "Time range applied: "
+            f"{start.strftime('%d/%m/%Y %H:%M')} to "
+            f"{end.strftime('%d/%m/%Y %H:%M')}."
+        )
 
     def _selected_channel_tags(self, unit):
         prefix = self.UNIT_PREFIXES[unit]
@@ -364,6 +255,12 @@ class ComparisonPage(QWidget):
             self.status_label.setText("A maximum of 8 graphs can be displayed.")
             return
 
+        if self.confirmed_time_selection is None:
+            self.status_label.setText(
+                "Apply the time selection before adding a graph."
+            )
+            return
+
         unit = self.unit_selector.currentText()
         tags = self._selected_channel_tags(unit)
         if not tags:
@@ -376,36 +273,15 @@ class ComparisonPage(QWidget):
         if not name:
             name = f"Graph {len(self.series) + 1}"
 
-        time_inputs = (
-            (self.timestamp_input,)
-            if self.mode_selector.currentText() == "Exact time"
-            else (self.start_time_input, self.end_time_input)
-        )
-        for time_input in time_inputs:
-            if time_input.isValid():
-                continue
-            self.status_label.setText(
-                "Enter a valid date/time in dd/MM/yyyy HH:mm or "
-                "yyyy-MM-dd HH:mm, within the available data range."
-            )
-            time_input.editor.setFocus()
-            time_input.editor.selectAll()
-            return
-
-        if self.mode_selector.currentText() == "Exact time":
-            requested = self._input_timestamp(self.timestamp_input)
+        mode, *selected_times = self.confirmed_time_selection
+        if mode == "Exact time":
+            requested = selected_times[0]
             position = int(self.timestamps.get_indexer([requested], method="nearest")[0])
             timestamp = self.timestamps[position]
             values = self.data.iloc[position][tags].tolist()
             description = f"{name} - {unit} - {timestamp.strftime('%d/%m/%y %H:%M')}"
         else:
-            start = self._input_timestamp(self.start_time_input)
-            end = self._input_timestamp(self.end_time_input)
-            if start > end:
-                self.status_label.setText(
-                    "Start time must be earlier than or equal to end time."
-                )
-                return
+            start, end = selected_times
             selected = self.data.loc[
                 (self.timestamps >= start) & (self.timestamps <= end),
                 tags,

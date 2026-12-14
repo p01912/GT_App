@@ -10,6 +10,7 @@ import pandas as pd
 from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QAbstractSpinBox, QLabel
 
+from pages.date_time_utils import as_qdatetime
 from pages.temperature_playback import TemperaturePlaybackPage
 from visuals.video_export import Mp4ExportWorker
 
@@ -55,10 +56,10 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
 
     def set_range(self, page, start, end):
         page.start_time_input.setDateTime(
-            page._as_qdatetime(pd.Timestamp(start))
+            as_qdatetime(pd.Timestamp(start))
         )
         page.end_time_input.setDateTime(
-            page._as_qdatetime(pd.Timestamp(end))
+            as_qdatetime(pd.Timestamp(end))
         )
 
     # Check that Unit 7's chart and info update per frame and playback reaches
@@ -66,6 +67,9 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
     def test_playback_shows_selected_unit_and_finishes_at_range_end(self):
         page = self.make_page()
         page.unit_selector.setCurrentText("Unit 7")
+        page.start_time_input.setDateTime(
+            as_qdatetime(pd.Timestamp("2025-01-01 00:05:00"))
+        )
         self.set_range(
             page,
             "2025-01-01 00:00:00",
@@ -73,6 +77,11 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         )
         page.duration_input.setValue(4)
 
+        page.play_button.click()
+        self.assertIn("Apply time", page.status_label.text())
+        self.assertFalse(page.timer.isActive())
+
+        page.apply_time_button.click()
         page.play_button.click()
 
         self.assertEqual(page.chart.radial_maximum, 1000)
@@ -123,10 +132,34 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
             "2025-01-01 00:00:00",
         )
 
-        page.play_button.click()
+        page.apply_time_button.click()
 
         self.assertIn("Start time must be earlier", page.status_label.text())
         self.assertFalse(page.timer.isActive())
+
+    def test_applied_range_is_used_for_playback(self):
+        page = self.make_page()
+        self.set_range(
+            page,
+            "2025-01-01 00:05:00",
+            "2025-01-01 00:10:00",
+        )
+
+        page.apply_time_button.click()
+
+        self.assertEqual(
+            page.confirmed_time_range,
+            (
+                pd.Timestamp("2025-01-01 00:05:00", tz="UTC"),
+                pd.Timestamp("2025-01-01 00:10:00", tz="UTC"),
+            ),
+        )
+        page.play_button.click()
+        self.assertEqual(len(page.playback_data), 2)
+        self.assertEqual(
+            page.playback_data.iloc[0].tolist(),
+            [11, 21],
+        )
 
     def test_duration_has_spin_buttons_and_controls_omit_utc_labels(self):
         page = self.make_page()

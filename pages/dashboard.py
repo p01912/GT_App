@@ -2,9 +2,12 @@
 
 import re
 
+import pandas as pd
+
 from PySide6.QtCore import QDate, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QComboBox,
     QGraphicsDropShadowEffect,
     QDateEdit,
     QGridLayout,
@@ -19,6 +22,12 @@ from PySide6.QtWidgets import (
 from visuals.radar_chart import RadarChart
 from visuals.short_info import Short_Info
 from pages.calendar_style import use_normal_weekend_color
+from pages.date_time_utils import (
+    DateTimeInput,
+    as_qdatetime,
+    configure_time_inputs,
+    input_timestamp,
+)
 
 
 def _step_arrow_icon(direction):
@@ -58,6 +67,10 @@ def _step_arrow_icon(direction):
 class DashboardPage(QWidget):
     """Display tag readings and controls for stepping through timestamps."""
 
+    EXACT_MODE = "Exact time"
+    AVERAGE_MODE = "Average range"
+    READING_INTERVAL_MINUTES = 5
+
     def __init__(self, data):
         super().__init__()
         self.setObjectName("dashboardPage")
@@ -65,6 +78,8 @@ class DashboardPage(QWidget):
             "#dashboardPage { background-color: #EFF9FF; }"
         )
         self.data = data
+        self.timestamps = pd.DatetimeIndex(pd.to_datetime(data.index, utc=True))
+        self.average_range = None
         self.tags = data.select_dtypes(include="number").columns.tolist()
         self.current_index = max(len(data) - 1, 0)
         asset_patterns = {
@@ -176,9 +191,12 @@ class DashboardPage(QWidget):
         controls_shadow.setColor(QColor(0, 61, 165, 24))
         controls_panel.setGraphicsEffect(controls_shadow)
 
-        button_layout = QHBoxLayout(controls_panel)
-        button_layout.setContentsMargins(14, 10, 14, 10)
+        controls_layout = QVBoxLayout(controls_panel)
+        controls_layout.setContentsMargins(14, 10, 14, 10)
+        controls_layout.setSpacing(10)
+        button_layout = QHBoxLayout()
         button_layout.setSpacing(14)
+        controls_layout.addLayout(button_layout)
 
         step_controls = QVBoxLayout()
         step_controls.setSpacing(4)
@@ -232,6 +250,37 @@ class DashboardPage(QWidget):
         date_controls.addLayout(date_input_layout)
         button_layout.addStretch(1)
         button_layout.addLayout(date_controls, 2)
+
+        mode_layout = QHBoxLayout()
+        mode_layout.setSpacing(8)
+        mode_layout.addWidget(QLabel("Mode"))
+        self.mode_selector = QComboBox()
+        self.mode_selector.addItems((self.EXACT_MODE, self.AVERAGE_MODE))
+        self.mode_selector.setToolTip(
+            "Applies to all panes that are not frozen"
+        )
+        mode_layout.addWidget(self.mode_selector)
+        self.start_label = QLabel("Start")
+        mode_layout.addWidget(self.start_label)
+        self.start_time_input = DateTimeInput()
+        mode_layout.addWidget(self.start_time_input)
+        self.end_label = QLabel("End")
+        mode_layout.addWidget(self.end_label)
+        self.end_time_input = DateTimeInput()
+        mode_layout.addWidget(self.end_time_input)
+        self.apply_time_button = QPushButton("Apply time")
+        self.apply_time_button.clicked.connect(self._apply_time_selection)
+        mode_layout.addWidget(self.apply_time_button)
+        self.time_status_label = QLabel()
+        mode_layout.addWidget(self.time_status_label, 1)
+        controls_layout.addLayout(mode_layout)
+        configure_time_inputs(
+            self.timestamps,
+            self.start_time_input,
+            self.end_time_input,
+        )
+        self._update_mode_controls()
+        self.mode_selector.currentTextChanged.connect(self._mode_changed)
 
         layout.addWidget(controls_panel)
 
@@ -331,10 +380,105 @@ class DashboardPage(QWidget):
         layout.addWidget(button)
         return button
 
+    def _is_average_mode(self):
+        return self.mode_selector.currentText() == self.AVERAGE_MODE
+
+    def _update_mode_controls(self):
+        average = self._is_average_mode()
+        for widget in (
+            self.start_label,
+            self.start_time_input,
+            self.end_label,
+            self.end_time_input,
+            self.apply_time_button,
+        ):
+            widget.setVisible(average)
+
+    def _mode_changed(self, *_):
+        self._update_mode_controls()
+        if self._is_average_mode():
+            self._apply_time_selection()
+        else:
+            self._refresh()
+
+    def _apply_time_selection(self):
+        if self.timestamps.empty:
+            self.time_status_label.setText("No timestamped data is available.")
+            return
+
+        for time_input in (self.start_time_input, self.end_time_input):
+            if time_input.commit():
+                continue
+            self.time_status_label.setText(
+                "Enter a valid date/time in dd/MM/yyyy HH:mm or "
+                "yyyy-MM-dd HH:mm, within the available data range."
+            )
+            time_input.editor.setFocus()
+            time_input.editor.selectAll()
+            return
+
+        start = input_timestamp(self.start_time_input)
+        end = input_timestamp(self.end_time_input)
+        if start > end:
+            self.time_status_label.setText(
+                "Start time must be earlier than or equal to end time."
+            )
+            return
+
+        self.average_range = (start, end)
+        self._refresh()
+
+    def _set_average_range(self, start, end):
+        """Store an averaging window, shifted to stay inside the data."""
+        earliest = self.timestamps.min()
+        latest = self.timestamps.max()
+        duration = end - start
+        if start < earliest:
+            start = earliest
+            end = start + duration
+        if end > latest:
+            end = latest
+            start = max(earliest, end - duration)
+        self.average_range = (start, end)
+        self.start_time_input.setDateTime(as_qdatetime(start.tz_convert(None)))
+        self.end_time_input.setDateTime(as_qdatetime(end.tz_convert(None)))
+
+    def _average_selection(self):
+        if self.average_range is None:
+            return None
+        start, end = self.average_range
+        return self.data.loc[
+            (self.timestamps >= start) & (self.timestamps <= end)
+        ]
+
+    def _current_view(self):
+        """Return the reading and its label for panes that are not frozen."""
+        if self.data.empty or not self.tags:
+            return None, None
+        if not self._is_average_mode():
+            return (
+                self.data.iloc[self.current_index],
+                self.data.index[self.current_index],
+            )
+
+        selected = self._average_selection()
+        if selected is None or selected.empty:
+            return None, None
+        start, end = self.average_range
+        label = f"Avg {start:%d/%m/%y %H:%M} to {end:%d/%m/%y %H:%M}"
+        return selected.mean(numeric_only=True), label
+
     def _change_step(self, step):
-        self.current_index = max(
-            0, min(len(self.data) - 1, self.current_index + step)
-        )
+        if self._is_average_mode():
+            if self.average_range is None:
+                return
+            shift = pd.Timedelta(minutes=self.READING_INTERVAL_MINUTES * step)
+            start, end = self.average_range
+            self._set_average_range(start + shift, end + shift)
+        else:
+            self.current_index = max(
+                0, min(len(self.data) - 1, self.current_index + step)
+            )
         self._refresh()
 
     def _jump_to_day(self):
@@ -353,6 +497,10 @@ class DashboardPage(QWidget):
             return
 
         self.current_index = matching_indices[0]
+        if self._is_average_mode() and self.average_range is not None:
+            start, end = self.average_range
+            new_start = self.timestamps[self.current_index]
+            self._set_average_range(new_start, new_start + (end - start))
         self._refresh()
 
     def _toggle_asset_freeze(self, asset, frozen):
@@ -364,52 +512,64 @@ class DashboardPage(QWidget):
             return
 
         self.frozen_assets.discard(asset)
-        has_readings = not self.data.empty and bool(self.tags)
-        reading = self.data.iloc[self.current_index] if has_readings else None
-        timestamp = (
-            self.data.index[self.current_index]
-            if reading is not None
-            else None
-        )
+        reading, timestamp = self._current_view()
         self._refresh_asset(asset, reading, timestamp)
 
     def _refresh(self):
         self.date_status_label.clear()
         has_readings = not self.data.empty and bool(self.tags)
-        reading = self.data.iloc[self.current_index] if has_readings else None
-        timestamp = (
-            self.data.index[self.current_index]
-            if reading is not None
-            else None
-        )
-        if timestamp is not None:
+        reading, timestamp = self._current_view()
+        average = self._is_average_mode()
+
+        if average and self.average_range is not None:
+            date_value = self.average_range[0]
+        elif not average and timestamp is not None:
+            date_value = timestamp
+        else:
+            date_value = None
+        if date_value is not None:
             self.date_input.setDate(
-                QDate(timestamp.year, timestamp.month, timestamp.day)
+                QDate(date_value.year, date_value.month, date_value.day)
             )
 
         for asset in self.charts:
             if asset not in self.frozen_assets:
                 self._refresh_asset(asset, reading, timestamp)
 
-        can_step = has_readings
-        self.date_input.setEnabled(can_step)
-        self.jump_button.setEnabled(can_step)
-        self.backward_day_button.setEnabled(
-            can_step and self.current_index > 0
-        )
-        self.backward_hour_button.setEnabled(
-            can_step and self.current_index > 0
-        )
-        self.backward_button.setEnabled(can_step and self.current_index > 0)
-        self.forward_button.setEnabled(
-            can_step and self.current_index < len(self.data) - 1
-        )
-        self.forward_hour_button.setEnabled(
-            can_step and self.current_index < len(self.data) - 1
-        )
-        self.forward_day_button.setEnabled(
-            can_step and self.current_index < len(self.data) - 1
-        )
+        if not average:
+            self.time_status_label.clear()
+        elif self.average_range is not None:
+            count = len(self._average_selection())
+            self.time_status_label.setText(
+                f"Averaging {count} reading{'s' if count != 1 else ''}."
+                if count
+                else "No readings in the selected range."
+            )
+
+        if average and self.average_range is not None:
+            start, end = self.average_range
+            can_step_back = start > self.timestamps.min()
+            can_step_forward = end < self.timestamps.max()
+        elif average:
+            can_step_back = can_step_forward = False
+        else:
+            can_step_back = self.current_index > 0
+            can_step_forward = self.current_index < len(self.data) - 1
+
+        self.date_input.setEnabled(has_readings)
+        self.jump_button.setEnabled(has_readings)
+        for button in (
+            self.backward_button,
+            self.backward_hour_button,
+            self.backward_day_button,
+        ):
+            button.setEnabled(has_readings and can_step_back)
+        for button in (
+            self.forward_button,
+            self.forward_hour_button,
+            self.forward_day_button,
+        ):
+            button.setEnabled(has_readings and can_step_forward)
 
     def _refresh_asset(self, asset, reading, timestamp):
         chart = self.charts[asset]

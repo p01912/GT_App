@@ -11,6 +11,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from pages.dashboard import DashboardPage
+from pages.date_time_utils import as_qdatetime
 
 
 class TestDashboard(unittest.TestCase):
@@ -220,3 +221,55 @@ class TestDashboard(unittest.TestCase):
             page.short_infos[6].datetime_value.text(),
             "02/01/25 00:00",
         )
+
+    def set_average_range(self, page, start, end):
+        page.start_time_input.setDateTime(as_qdatetime(pd.Timestamp(start)))
+        page.end_time_input.setDateTime(as_qdatetime(pd.Timestamp(end)))
+        page.apply_time_button.click()
+
+    def test_average_range_applies_to_unfrozen_panes_only(self):
+        page = self.make_page(self.sample_data())
+        page.freeze_buttons[7].click()
+
+        page.mode_selector.setCurrentText("Average range")
+        self.set_average_range(page, "2025-01-01 00:00", "2025-01-01 00:05")
+
+        self.assertEqual(
+            page.charts[6].axes.lines[0].get_ydata().tolist(),
+            [10.5, 10.5],
+        )
+        self.assertEqual(page.short_infos[6].load_value.text(), "101.5 MW")
+        self.assertEqual(
+            page.short_infos[6].datetime_value.text(),
+            "Avg 01/01/25 00:00 to 01/01/25 00:05",
+        )
+        self.assertEqual(page.time_status_label.text(), "Averaging 2 readings.")
+        self.assertEqual(page.short_infos[7].load_value.text(), "203.5 MW")
+
+        page.freeze_buttons[7].click()
+        self.assertEqual(page.short_infos[7].load_value.text(), "201.5 MW")
+
+        page.mode_selector.setCurrentText("Exact time")
+        self.assertEqual(page.short_infos[6].load_value.text(), "103.5 MW")
+
+    def test_step_buttons_shift_the_average_window(self):
+        page = self.make_page(self.sample_data())
+        page.mode_selector.setCurrentText("Average range")
+        self.set_average_range(page, "2025-01-01 00:00", "2025-01-01 00:05")
+        self.assertFalse(page.backward_button.isEnabled())
+
+        page.forward_button.click()
+
+        self.assertEqual(
+            page.average_range,
+            (
+                pd.Timestamp("2025-01-01 00:05", tz="UTC"),
+                pd.Timestamp("2025-01-01 00:10", tz="UTC"),
+            ),
+        )
+        self.assertEqual(
+            page.end_time_input.dateTime().toString("yyyy-MM-dd HH:mm"),
+            "2025-01-01 00:10",
+        )
+        self.assertEqual(page.short_infos[6].load_value.text(), "102.0 MW")
+        self.assertEqual(page.time_status_label.text(), "Averaging 1 reading.")
