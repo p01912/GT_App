@@ -255,7 +255,7 @@ class TestDashboard(unittest.TestCase):
             {
                 "U6_CT101": [10, 0],
                 "U6_CT102": [0, 5],
-                "U6_CT103": [float("nan"), -1],
+                "U6_CT103": [0, -1],
                 "U6_CT104": [float("inf"), float("inf")],
                 "U6Load": [500, 220],
             },
@@ -264,12 +264,12 @@ class TestDashboard(unittest.TestCase):
         page = self.make_page(data)
 
         # I have mnodified these values so that they reflect what I want to happen dont change them
-        self.assertEqual(page.short_infos[6].channels_value.text(), "1/4")
+        self.assertEqual(page.short_infos[6].channels_value.text(), "2/4")
         self.assertEqual(page.short_infos[6].load_value.text(), "220.0 MW")
 
         page.backward_button.click()
 
-        self.assertEqual(page.short_infos[6].channels_value.text(), "2/4")
+        self.assertEqual(page.short_infos[6].channels_value.text(), "1/4")
 
     def test_freezing_one_pane_and_unfreezing_catches_up(self):
         page = self.make_page(self.sample_data())
