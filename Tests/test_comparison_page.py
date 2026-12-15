@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from pages.date_time_utils import as_qdatetime
+from pages.load_region import LOAD_REGIONS
 
 
 class TestComparisonPage(unittest.TestCase):
@@ -115,6 +116,31 @@ class TestComparisonPage(unittest.TestCase):
             list(expected_colors),
         )
         self.assertIsNone(page.chart.axes.get_legend())
+
+    def test_load_region_filters_nearest_and_average_by_selected_unit(self):
+        data = self.sample_data()
+        data["U6Load"] = [5, 10, 200]
+        data["U7Load"] = [200, 201, 202]
+        page = self.make_page(data)
+        page.set_load_region(dict(LOAD_REGIONS)["10-200 MW"])
+        page.add_button.click()
+        self.assertEqual(page.series[0]["values"], [20.0, 25.0])
+        self.assertIn("10-200 MW", page.series_list.item(0).toolTip())
+
+        page.mode_selector.setCurrentText("Average range")
+        page.apply_time_button.click()
+        page.add_button.click()
+        self.assertEqual(page.series[1]["values"], [20.0, 25.0])
+
+        page.unit_selector.setCurrentText("Unit 7")
+        page.add_button.click()
+        self.assertEqual(len(page.series), 2)
+        self.assertIn("No readings match", page.status_label.text())
+
+        page.unit_selector.setCurrentText("Unit 8")
+        data["U8_CT101"] = [1, 2, 3]
+        page.add_button.click()
+        self.assertIn("Load data is unavailable", page.status_label.text())
 
     def test_remove_series_updates_chart_and_enforces_limit(self):
         page = self.make_page()

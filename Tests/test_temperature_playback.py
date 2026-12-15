@@ -11,6 +11,7 @@ from PySide6.QtCore import QCoreApplication, QEvent
 from PySide6.QtWidgets import QApplication, QAbstractSpinBox, QLabel
 
 from pages.date_time_utils import as_qdatetime
+from pages.load_region import LOAD_REGIONS
 from pages.temperature_playback import TemperaturePlaybackPage
 from visuals.video_export import Mp4ExportWorker
 
@@ -160,6 +161,26 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
             page.playback_data.iloc[0].tolist(),
             [11, 21],
         )
+
+    def test_load_region_filters_playback_and_export_selection(self):
+        page = self.make_page()
+        page.data["U6Load"] = [9, 10, 200]
+        page.set_load_region(dict(LOAD_REGIONS)["10-200 MW"])
+
+        positions, _ = page._collect_selected_data()
+        self.assertEqual(positions, [1])
+        page.play_button.click()
+        self.assertEqual(page.playback_data.iloc[0].tolist(), [11, 21])
+        self.assertEqual(page.short_info.load_value.text(), "10.0 MW")
+
+        page.set_load_region(dict(LOAD_REGIONS)["200-250 MW"])
+        self.assertIsNone(page.playback_data)
+        self.assertEqual(len(page.chart.axes.lines), 0)
+        self.assertEqual(page._collect_selected_data()[0], [2])
+
+        page.set_load_region(dict(LOAD_REGIONS)["400 MW+"])
+        self.assertIsNone(page._collect_selected_data())
+        self.assertIn("No readings match", page.status_label.text())
 
     def test_duration_has_spin_buttons_and_controls_omit_utc_labels(self):
         page = self.make_page()

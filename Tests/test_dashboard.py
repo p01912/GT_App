@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 
 from pages.dashboard import DashboardPage
 from pages.date_time_utils import as_qdatetime
+from pages.load_region import LOAD_REGIONS
 
 
 class TestDashboard(unittest.TestCase):
@@ -78,6 +79,87 @@ class TestDashboard(unittest.TestCase):
             page.short_infos[6].load_value.text(),
             "102.0 MW",
         )
+
+    def test_load_region_uses_nearest_matching_reading_per_unit(self):
+        data = self.sample_data()
+        data["U6Load"] = [10, 200, 300]
+        data["U7Load"] = [200, 10, 300]
+        page = self.make_page(data)
+        page.set_load_region(dict(LOAD_REGIONS)["10-200 MW"])
+
+        self.assertEqual(page.short_infos[6].load_value.text(), "10.0 MW")
+        self.assertEqual(page.short_infos[7].load_value.text(), "10.0 MW")
+        self.assertEqual(page.short_infos[6].datetime_value.text(), "01/01/25 00:00")
+        self.assertEqual(page.short_infos[7].datetime_value.text(), "01/01/25 00:05")
+        self.assertEqual(page.short_infos[8].load_value.text(), "N/A")
+
+        page.freeze_buttons[6].click()
+        page.set_load_region(dict(LOAD_REGIONS)["200-250 MW"])
+        self.assertEqual(page.short_infos[6].load_value.text(), "10.0 MW")
+        page.freeze_buttons[6].click()
+        self.assertEqual(page.short_infos[6].load_value.text(), "200.0 MW")
+
+    def test_load_region_filters_average_independently_per_unit(self):
+        data = self.sample_data()
+        data["U6Load"] = [10, 200, 20]
+        data["U7Load"] = [200, 10, 20]
+        page = self.make_page(data)
+        page.mode_selector.setCurrentText("Average range")
+        self.set_average_range(page, "2025-01-01 00:00", "2025-01-02 00:00")
+        page.set_load_region(dict(LOAD_REGIONS)["10-200 MW"])
+
+        self.assertEqual(page.charts[6].axes.lines[0].get_ydata().tolist(), [11, 11])
+        self.assertEqual(page.charts[7].axes.lines[0].get_ydata().tolist(), [21.5, 21.5])
+        self.assertEqual(page.short_infos[8].load_value.text(), "N/A")
+
+    def test_load_region_arrows_step_each_pane_to_its_next_match(self):
+        index = pd.date_range("2025-01-01", periods=30, freq="5min")
+        u6_load = [0.0] * 30
+        u7_load = [0.0] * 30
+        for row in (0, 3, 20):
+            u6_load[row] = 100.0 + row
+        for row in (5, 29):
+            u7_load[row] = 150.0 + row
+        data = pd.DataFrame(
+            {
+                "U6_CT101": range(30),
+                "U7_CT101": range(30),
+                "U6Load": u6_load,
+                "U7Load": u7_load,
+            },
+            index=index,
+        )
+        page = self.make_page(data)
+        page.set_load_region(dict(LOAD_REGIONS)["10-200 MW"])
+
+        def positions():
+            return page.asset_positions[6], page.asset_positions[7]
+
+        self.assertEqual(positions(), (20, 29))
+        self.assertEqual(page.short_infos[6].load_value.text(), "120.0 MW")
+
+        page.backward_button.click()
+        self.assertEqual(positions(), (3, 5))
+        self.assertEqual(page.short_infos[7].load_value.text(), "155.0 MW")
+        self.assertEqual(page.short_infos[7].datetime_value.text(), "01/01/25 00:25")
+
+        page.backward_button.click()
+        self.assertEqual(positions(), (0, 5))
+        self.assertFalse(page.backward_hour_button.isEnabled())
+
+        page.forward_hour_button.click()
+        self.assertEqual(positions(), (20, 29))
+        self.assertFalse(page.forward_button.isEnabled())
+
+        page.backward_hour_button.click()
+        self.assertEqual(positions(), (3, 5))
+
+        page.freeze_buttons[7].click()
+        page.forward_button.click()
+        self.assertEqual(positions(), (20, 5))
+
+        page.set_load_region(None)
+        self.assertEqual(page.short_infos[6].load_value.text(), "0.0 MW")
 
     def test_step_arrows_use_icons_and_keep_accessible_names(self):
         page = self.make_page(self.sample_data())

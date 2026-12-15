@@ -24,6 +24,12 @@ from pages.date_time_utils import (
     configure_time_inputs,
     input_timestamp,
 )
+from pages.load_region import (
+    LOAD_COLUMNS,
+    LOAD_REGIONS,
+    load_region_mask,
+    nearest_matching_position,
+)
 
 
 class ComparisonPage(QWidget):
@@ -44,6 +50,7 @@ class ComparisonPage(QWidget):
         self.data = data
         self.timestamps = pd.DatetimeIndex(pd.to_datetime(data.index, utc=True))
         self.series = []
+        self.load_bounds = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 18)
@@ -241,6 +248,9 @@ class ComparisonPage(QWidget):
             f"{end.strftime('%d/%m/%Y %H:%M')}."
         )
 
+    def set_load_region(self, bounds):
+        self.load_bounds = bounds
+
     def _selected_channel_tags(self, unit):
         prefix = self.UNIT_PREFIXES[unit]
         return [
@@ -274,26 +284,46 @@ class ComparisonPage(QWidget):
             name = f"Graph {len(self.series) + 1}"
 
         mode, *selected_times = self.confirmed_time_selection
+        bounds = self.load_bounds
+        load_column = LOAD_COLUMNS[unit]
+        if bounds is not None and load_column not in self.data.columns:
+            self.status_label.setText(f"Load data is unavailable for {unit}.")
+            return
+        load_mask = load_region_mask(self.data, load_column, bounds).to_numpy()
         if mode == "Exact time":
             requested = selected_times[0]
-            position = int(self.timestamps.get_indexer([requested], method="nearest")[0])
+            if bounds is None:
+                position = int(self.timestamps.get_indexer([requested], method="nearest")[0])
+            else:
+                position = nearest_matching_position(
+                    self.timestamps, load_mask, requested
+                )
+                if position is None:
+                    self.status_label.setText("No readings match the selected load region.")
+                    return
             timestamp = self.timestamps[position]
             values = self.data.iloc[position][tags].tolist()
             description = f"{name} - {unit} - {timestamp.strftime('%d/%m/%y %H:%M')}"
         else:
             start, end = selected_times
             selected = self.data.loc[
-                (self.timestamps >= start) & (self.timestamps <= end),
+                (self.timestamps >= start) & (self.timestamps <= end) & load_mask,
                 tags,
             ]
             if selected.empty:
                 self.status_label.setText(
-                    "No readings are available in the selected range."
+                    "No readings match the selected time and load region."
                 )
                 return
             values = selected.mean().tolist()
             timestamp = f"Average {start.strftime('%d/%m/%y %H:%M')} to {end.strftime('%d/%m/%y %H:%M')}"
             description = f"{name} - {unit} - {timestamp}"
+
+        if bounds is not None:
+            region = next(
+                label for label, value in LOAD_REGIONS if value == bounds
+            )
+            description += f" - {region}"
 
         series_item = {
             "name": name,

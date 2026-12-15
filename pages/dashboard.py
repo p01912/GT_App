@@ -2,6 +2,7 @@
 
 import re
 
+import numpy as np
 import pandas as pd
 
 from PySide6.QtCore import QDate, QSize, Qt
@@ -27,6 +28,10 @@ from pages.date_time_utils import (
     as_qdatetime,
     configure_time_inputs,
     input_timestamp,
+)
+from pages.load_region import (
+    load_region_mask,
+    nearest_matching_position,
 )
 
 
@@ -80,6 +85,9 @@ class DashboardPage(QWidget):
         self.data = data
         self.timestamps = pd.DatetimeIndex(pd.to_datetime(data.index, utc=True))
         self.average_range = None
+        self.load_bounds = None
+        self.asset_masks = {}
+        self.asset_positions = {}
         self.tags = data.select_dtypes(include="number").columns.tolist()
         self.current_index = max(len(data) - 1, 0)
         asset_patterns = {
@@ -451,10 +459,28 @@ class DashboardPage(QWidget):
             (self.timestamps >= start) & (self.timestamps <= end)
         ]
 
-    def _current_view(self):
+    def _current_view(self, asset=None):
         """Return the reading and its label for panes that are not frozen."""
         if self.data.empty or not self.tags:
             return None, None
+        bounds = self.load_bounds
+        if bounds is not None and asset is not None:
+            mask = self._asset_mask(asset)
+            if not self._is_average_mode():
+                position = self._asset_position(asset)
+                if position is None:
+                    return None, None
+                return self.data.iloc[position], self.data.index[position]
+            if self.average_range is None:
+                return None, None
+            start, end = self.average_range
+            selected = self.data.loc[
+                (self.timestamps >= start) & (self.timestamps <= end) & mask
+            ]
+            if selected.empty:
+                return None, None
+            label = f"Avg {start:%d/%m/%y %H:%M} to {end:%d/%m/%y %H:%M}"
+            return selected.mean(numeric_only=True), label
         if not self._is_average_mode():
             return (
                 self.data.iloc[self.current_index],
@@ -476,10 +502,59 @@ class DashboardPage(QWidget):
             start, end = self.average_range
             self._set_average_range(start + shift, end + shift)
         else:
-            self.current_index = max(
-                0, min(len(self.data) - 1, self.current_index + step)
-            )
+            if self.load_bounds is not None:
+                for asset in self.charts:
+                    if asset not in self.frozen_assets:
+                        self._step_asset(asset, step)
+            self.current_index = self._clamp_index(self.current_index + step)
         self._refresh()
+
+    def _clamp_index(self, index):
+        return max(0, min(len(self.data) - 1, index))
+
+    def _asset_mask(self, asset):
+        if asset not in self.asset_masks:
+            self.asset_masks[asset] = load_region_mask(
+                self.data, self.asset_load_columns[asset], self.load_bounds
+            ).to_numpy()
+        return self.asset_masks[asset]
+
+    def _asset_position(self, asset):
+        """Return the row shown by a load-filtered pane in exact-time mode."""
+        if self.data.empty:
+            return None
+        if asset not in self.asset_positions:
+            self.asset_positions[asset] = nearest_matching_position(
+                self.timestamps,
+                self._asset_mask(asset),
+                self.timestamps[self.current_index],
+            )
+        return self.asset_positions[asset]
+
+    def _next_matching_position(self, asset, step):
+        """Move by step rows, then snap to the next match in that direction."""
+        position = self._asset_position(asset)
+        if position is None:
+            return None
+        matches = np.flatnonzero(self._asset_mask(asset))
+        target = self._clamp_index(position + step)
+        if step > 0:
+            candidates = matches[matches >= max(target, position + 1)]
+            return int(candidates[0]) if len(candidates) else None
+        candidates = matches[matches <= min(target, position - 1)]
+        return int(candidates[-1]) if len(candidates) else None
+
+    def _step_asset(self, asset, step):
+        position = self._next_matching_position(asset, step)
+        if position is not None:
+            self.asset_positions[asset] = position
+
+    def _reset_asset_positions(self):
+        self.asset_positions = {
+            asset: position
+            for asset, position in self.asset_positions.items()
+            if asset in self.frozen_assets
+        }
 
     def _jump_to_day(self):
         selected_date = (
@@ -497,10 +572,19 @@ class DashboardPage(QWidget):
             return
 
         self.current_index = matching_indices[0]
+        self._reset_asset_positions()
         if self._is_average_mode() and self.average_range is not None:
             start, end = self.average_range
             new_start = self.timestamps[self.current_index]
             self._set_average_range(new_start, new_start + (end - start))
+        self._refresh()
+
+    def set_load_region(self, bounds):
+        if bounds == self.load_bounds:
+            return
+        self.load_bounds = bounds
+        self.asset_masks = {}
+        self._reset_asset_positions()
         self._refresh()
 
     def _toggle_asset_freeze(self, asset, frozen):
@@ -512,7 +596,8 @@ class DashboardPage(QWidget):
             return
 
         self.frozen_assets.discard(asset)
-        reading, timestamp = self._current_view()
+        self.asset_positions.pop(asset, None)
+        reading, timestamp = self._current_view(asset)
         self._refresh_asset(asset, reading, timestamp)
 
     def _refresh(self):
@@ -534,14 +619,17 @@ class DashboardPage(QWidget):
 
         for asset in self.charts:
             if asset not in self.frozen_assets:
-                self._refresh_asset(asset, reading, timestamp)
+                asset_reading, asset_timestamp = self._current_view(asset)
+                self._refresh_asset(asset, asset_reading, asset_timestamp)
 
         if not average:
             self.time_status_label.clear()
         elif self.average_range is not None:
             count = len(self._average_selection())
             self.time_status_label.setText(
-                f"Averaging {count} reading{'s' if count != 1 else ''}."
+                "Averaging matching readings separately for each unit."
+                if self.load_bounds is not None and count
+                else f"Averaging {count} reading{'s' if count != 1 else ''}."
                 if count
                 else "No readings in the selected range."
             )
@@ -552,6 +640,19 @@ class DashboardPage(QWidget):
             can_step_forward = end < self.timestamps.max()
         elif average:
             can_step_back = can_step_forward = False
+        elif self.load_bounds is not None:
+            active_assets = [
+                asset for asset in self.charts
+                if asset not in self.frozen_assets
+            ]
+            can_step_back = any(
+                self._next_matching_position(asset, -1) is not None
+                for asset in active_assets
+            )
+            can_step_forward = any(
+                self._next_matching_position(asset, 1) is not None
+                for asset in active_assets
+            )
         else:
             can_step_back = self.current_index > 0
             can_step_forward = self.current_index < len(self.data) - 1
@@ -590,10 +691,19 @@ class DashboardPage(QWidget):
                 reading.get(self.asset_load_columns[asset]),
             )
         else:
-            chart.show_empty(f"No sensor-channel readings for {label}.")
+            if self.load_bounds is not None:
+                message = (
+                    f"Load data unavailable for {label}."
+                    if self.asset_load_columns[asset] not in self.data.columns
+                    else f"No readings match the load region for {label}."
+                )
+            else:
+                message = f"No sensor-channel readings for {label}."
+            chart.show_empty(message)
             self.short_infos[asset].set_info(
                 label,
-                "No timestamp available",
+                "No matching reading" if self.load_bounds is not None
+                else "No timestamp available",
                 [],
             )
         self._style_dashboard_chart(chart)

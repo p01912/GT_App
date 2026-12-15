@@ -29,6 +29,7 @@ from visuals.short_info import Short_Info
 from visuals.video_export import Mp4ExportWorker
 from pages.calendar_style import use_normal_weekend_color
 from pages.date_time_utils import configure_time_inputs, input_timestamp
+from pages.load_region import LOAD_COLUMNS, load_region_mask
 
 
 class TemperaturePlaybackPage(QWidget):
@@ -40,12 +41,7 @@ class TemperaturePlaybackPage(QWidget):
         "Unit 8": "U8_",
         "Enfield": "ENF_",
     }
-    LOAD_COLUMNS = {
-        "Unit 6": "U6Load",
-        "Unit 7": "U7Load",
-        "Unit 8": "U8Load",
-        "Enfield": "EnfieldLoad",
-    }
+    LOAD_COLUMNS = LOAD_COLUMNS
 
     def __init__(self, data):
         super().__init__()
@@ -55,6 +51,7 @@ class TemperaturePlaybackPage(QWidget):
         )
         self.data = data
         self.timestamps = pd.DatetimeIndex(pd.to_datetime(data.index, utc=True))
+        self.load_bounds = None
         self.playback_data = None
         self.playback_loads = None
         self.playback_timestamps = None
@@ -234,15 +231,23 @@ class TemperaturePlaybackPage(QWidget):
             range(len(self.timestamps)),
             key=self.timestamps.__getitem__,
         )
+        bounds = self.load_bounds
+        load_column = self.LOAD_COLUMNS[self.unit_selector.currentText()]
+        if bounds is not None and load_column not in self.data.columns:
+            self._reset_info()
+            self.chart.show_empty("Load data is unavailable for this unit.")
+            self._set_status("Load data is unavailable for the selected unit.")
+            return None
+        load_mask = load_region_mask(self.data, load_column, bounds).to_numpy()
         selected_positions = [
             position
             for position in ordered_positions
-            if start <= self.timestamps[position] <= end
+            if start <= self.timestamps[position] <= end and load_mask[position]
         ]
         if not selected_positions:
             self._reset_info()
-            self.chart.show_empty("No readings in the selected range.")
-            self._set_status("No readings in the selected range.")
+            self.chart.show_empty("No readings match the selected time and load region.")
+            self._set_status("No readings match the selected time and load region.")
             return None
 
         return selected_positions, tags
@@ -418,6 +423,14 @@ class TemperaturePlaybackPage(QWidget):
         self._reset_info()
         if not self.timestamps.empty:
             self._set_status("Selection changed. Press Play to load the range.")
+
+    def set_load_region(self, bounds):
+        if bounds == self.load_bounds:
+            return
+        self.load_bounds = bounds
+        self._invalidate_playback()
+        if not self.timestamps.empty:
+            self.chart.show_empty("Press Play to animate the selected range.")
 
     def _reset_info(self):
         self.short_info.set_info(

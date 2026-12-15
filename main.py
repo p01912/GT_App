@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from pages.dashboard import DashboardPage
 from pages.temperature_playback import TemperaturePlaybackPage
 from pages.comparison import ComparisonPage
+from pages.load_region import create_load_selector
 from visuals.radar_chart import RadarChart
 
 APP_STYLESHEET = """
@@ -72,10 +73,32 @@ QWidget#navigationSidebar QPushButton:checked {
     border-left: 3px solid #BDD2ED;
     color: white;
 }
-QWidget#navigationSidebar QLabel#radialAxisMaximumLabel {
+QWidget#navigationSidebar QLabel#radialAxisMaximumLabel,
+QWidget#navigationSidebar QLabel#sidebarLabel {
     color: #EAF2FC;
     font-weight: 700;
     padding: 8px 8px 0;
+}
+QWidget#navigationSidebar QComboBox#loadRegionSelector {
+    font-weight: 700;
+}
+QWidget#latestDataPanel {
+    background-color: #003DA5;
+    border: 1px solid #BDD2ED;
+    border-radius: 8px;
+}
+QWidget#latestDataPanel QLabel {
+    background-color: transparent;
+    color: #EAF2FC;
+}
+QWidget#latestDataPanel QLabel#latestDataTitle {
+    font-size: 9pt;
+    font-weight: 600;
+}
+QWidget#latestDataPanel QLabel#latestDataTime {
+    color: white;
+    font-size: 12pt;
+    font-weight: 700;
 }
 QWidget#navigationSidebar QLineEdit#radialAxisMaximum {
     background-color: #EAF2FC;
@@ -316,6 +339,14 @@ def _application_stylesheet():
     )
 
 
+def latest_reading_text(data):
+    """Return the most recent data timestamp formatted for the sidebar."""
+    timestamps = pd.to_datetime(data.index, errors="coerce").dropna()
+    if timestamps.empty:
+        return "No data available"
+    return timestamps.max().strftime("%d/%m/%Y %H:%M")
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
@@ -461,7 +492,35 @@ def main():
             chart.set_radial_maximum(maximum)
 
     radial_maximum_input.editingFinished.connect(apply_radial_maximum)
+
+    load_region_label = QLabel("Load region")
+    load_region_label.setObjectName("sidebarLabel")
+    sidebar_layout.addWidget(load_region_label)
+    load_region_selector = create_load_selector()
+    load_region_selector.setObjectName("loadRegionSelector")
+    sidebar_layout.addWidget(load_region_selector)
+
+    def apply_load_region():
+        bounds = load_region_selector.currentData()
+        for page in pages:
+            page.set_load_region(bounds)
+
+    load_region_selector.currentIndexChanged.connect(apply_load_region)
     sidebar_layout.addStretch()
+
+    latest_data_panel = QWidget()
+    latest_data_panel.setObjectName("latestDataPanel")
+    latest_data_layout = QVBoxLayout(latest_data_panel)
+    latest_data_layout.setContentsMargins(10, 8, 10, 8)
+    latest_data_layout.setSpacing(2)
+    latest_data_title = QLabel("Latest data")
+    latest_data_title.setObjectName("latestDataTitle")
+    latest_data_layout.addWidget(latest_data_title)
+    latest_data_time = QLabel(latest_reading_text(data))
+    latest_data_time.setObjectName("latestDataTime")
+    latest_data_time.setWordWrap(True)
+    latest_data_layout.addWidget(latest_data_time)
+    sidebar_layout.addWidget(latest_data_panel)
 
     content_layout.addWidget(main_column, 1)
     content_layout.addWidget(sidebar)
