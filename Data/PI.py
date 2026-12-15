@@ -264,5 +264,6 @@ def update_data():
 
 if __name__ == "__main__":
     df = get_data_from_pi()
+    df.fillna(0, inplace = True)
     df.to_csv(APP_DIR / "testdata.csv")
     

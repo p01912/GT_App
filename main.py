@@ -351,8 +351,8 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("GT App")
     app.setStyleSheet(_application_stylesheet())
-    # logging.info('Updating data')
-    # update_data()
+    logging.info('Updating data')
+    update_data()
     logging.info('Done Updating data')
     data = pd.read_csv(
         app_resource_path(Path("Data") / "PIData.csv"),

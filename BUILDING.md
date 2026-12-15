@@ -1,6 +1,6 @@
 # Building the Windows executable
 
-This project is packaged as a PyInstaller **one-folder** application. The
+This project is packaged as a PyInstaller **one-file** application. The
 build uses the project's `.venv`, includes the PI CSV file, and bundles the
 FFmpeg executable used by MP4 export.
 
@@ -25,8 +25,6 @@ $python = ".\.venv\Scripts\python.exe"
 
 The options mean:
 
-- `--onedir`: create an executable alongside its supporting files.
-- `--name GT_App`: name the output application.
 - `--clean`: clear PyInstaller's cached build files before packaging.
 - `--noconfirm`: overwrite an existing output with the same name.
 
@@ -39,26 +37,18 @@ developer's computer.
 Run the app with:
 
 ```powershell
-& .\dist\GT_App\GT_App.exe
+& .\dist\GT_App.exe
 ```
 
-The executable is `dist\GT_App\GT_App.exe`. Distribute the **entire**
-`dist\GT_App` folder, not only the executable. Recent PyInstaller versions
-place supporting files under `dist\GT_App\_internal`.
+The executable is the single file `dist\GT_App.exe`; distribute only that file.
+At startup it unpacks the CSV, assets, and FFmpeg binary to a temporary folder,
+so launch is slower than a one-folder build.
 
 The app's `app_resource_path` helper in `main.py` resolves the CSV from the
 source folder during development and from PyInstaller's bundle when frozen.
-When verifying a build, check that the executable, CSV, and FFmpeg binary
-exist. With the current output layout, the bundled resource paths are
-typically:
-
-```text
-dist\GT_App\_internal\Data\PIData.csv
-dist\GT_App\_internal\imageio_ffmpeg\binaries\ffmpeg-win-x86_64-v9.0.2.exe
-```
 
 Test the dashboard and MP4 export on the build machine before sharing the
-folder. The build uses a console so startup errors remain visible. To hide it,
+file. The build uses a console so startup errors remain visible. To hide it,
 change `console=True` to `console=False` in `GT_App.spec` after verifying the
 app.
 
