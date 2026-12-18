@@ -60,12 +60,6 @@ class TestComparisonPage(unittest.TestCase):
         )
         page.add_button.click()
 
-        self.assertEqual(page.series, [])
-        self.assertIn("Apply the time selection", page.status_label.text())
-
-        page.apply_time_button.click()
-        page.add_button.click()
-
         self.assertEqual(len(page.series), 1)
         self.assertEqual(page.series[0]["values"], [20.0, 25.0])
         self.assertEqual(page.series_list.item(0).text(), "Exact U6")
@@ -84,7 +78,6 @@ class TestComparisonPage(unittest.TestCase):
         page.end_time_input.setDateTime(
             as_qdatetime(pd.Timestamp("2025-01-01 00:10:00"))
         )
-        page.apply_time_button.click()
         page.add_button.click()
 
         self.assertEqual(len(page.series), 2)
@@ -128,7 +121,6 @@ class TestComparisonPage(unittest.TestCase):
         self.assertIn("10-200 MW", page.series_list.item(0).toolTip())
 
         page.mode_selector.setCurrentText("Average range")
-        page.apply_time_button.click()
         page.add_button.click()
         self.assertEqual(page.series[1]["values"], [20.0, 25.0])
 
@@ -194,17 +186,15 @@ class TestComparisonPage(unittest.TestCase):
         )
 
         time_input.editor.setText("2025-01-01 00:05")
-        page.apply_time_button.click()
         page.add_button.click()
         self.assertEqual(page.series[0]["values"], [20.0, 25.0])
 
     def test_invalid_full_datetime_entry_is_reported(self):
         page = self.make_page()
         page.timestamp_input.editor.setText("not a date")
-        page.apply_time_button.click()
+        page.add_button.click()
 
         self.assertIn("valid date/time", page.status_label.text())
-        page.add_button.click()
 
         self.assertEqual(page.series, [])
 

@@ -96,9 +96,6 @@ class ComparisonPage(QWidget):
         self.end_time_input = self._create_time_input()
         time_row.addWidget(self.end_time_input)
 
-        self.apply_time_button = QPushButton("Apply time")
-        self.apply_time_button.clicked.connect(self._confirm_time_selection)
-        time_row.addWidget(self.apply_time_button)
         time_row.addStretch()
         controls_layout.addLayout(time_row)
         layout.addWidget(controls)
@@ -157,25 +154,6 @@ class ComparisonPage(QWidget):
             self.end_time_input,
             self.timestamp_input,
         )
-        self.confirmed_time_selection = (
-            (
-                "Exact time",
-                input_timestamp(self.timestamp_input),
-            )
-            if not self.timestamps.empty
-            else None
-        )
-        for time_input in (
-            self.timestamp_input,
-            self.start_time_input,
-            self.end_time_input,
-        ):
-            time_input.dateTimeChanged.connect(
-                self._invalidate_time_confirmation
-            )
-        self.mode_selector.currentTextChanged.connect(
-            self._invalidate_time_confirmation
-        )
         self.mode_selector.currentTextChanged.connect(self._update_mode_visibility)
         self._update_mode_visibility(self.mode_selector.currentText())
         self.chart.show_empty("Add a graph to compare unit temperatures.")
@@ -199,13 +177,10 @@ class ComparisonPage(QWidget):
             if label.text() in ("Start", "End"):
                 label.setVisible(average)
 
-    def _invalidate_time_confirmation(self, *_):
-        self.confirmed_time_selection = None
-
-    def _confirm_time_selection(self):
+    def _selected_time_selection(self):
         if self.timestamps.empty:
             self.status_label.setText("No timestamped data is available.")
-            return
+            return None
 
         mode = self.mode_selector.currentText()
         time_inputs = (
@@ -222,31 +197,21 @@ class ComparisonPage(QWidget):
             )
             time_input.editor.setFocus()
             time_input.editor.selectAll()
-            return
+            return None
 
         if mode == "Exact time":
             timestamp = input_timestamp(self.timestamp_input)
-            self.confirmed_time_selection = (mode, timestamp)
-            self.status_label.setText(
-                f"Time applied: {timestamp.strftime('%d/%m/%Y %H:%M')}."
-            )
-            return
+            return mode, timestamp
 
         start = input_timestamp(self.start_time_input)
         end = input_timestamp(self.end_time_input)
         if start > end:
-            self.confirmed_time_selection = None
             self.status_label.setText(
                 "Start time must be earlier than or equal to end time."
             )
-            return
+            return None
 
-        self.confirmed_time_selection = (mode, start, end)
-        self.status_label.setText(
-            "Time range applied: "
-            f"{start.strftime('%d/%m/%Y %H:%M')} to "
-            f"{end.strftime('%d/%m/%Y %H:%M')}."
-        )
+        return mode, start, end
 
     def set_load_region(self, bounds):
         self.load_bounds = bounds
@@ -265,10 +230,8 @@ class ComparisonPage(QWidget):
             self.status_label.setText("A maximum of 8 graphs can be displayed.")
             return
 
-        if self.confirmed_time_selection is None:
-            self.status_label.setText(
-                "Apply the time selection before adding a graph."
-            )
+        time_selection = self._selected_time_selection()
+        if time_selection is None:
             return
 
         unit = self.unit_selector.currentText()
@@ -283,7 +246,7 @@ class ComparisonPage(QWidget):
         if not name:
             name = f"Graph {len(self.series) + 1}"
 
-        mode, *selected_times = self.confirmed_time_selection
+        mode, *selected_times = time_selection
         bounds = self.load_bounds
         load_column = LOAD_COLUMNS[unit]
         if bounds is not None and load_column not in self.data.columns:

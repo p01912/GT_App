@@ -276,9 +276,6 @@ class DashboardPage(QWidget):
         mode_layout.addWidget(self.end_label)
         self.end_time_input = DateTimeInput()
         mode_layout.addWidget(self.end_time_input)
-        self.apply_time_button = QPushButton("Apply time")
-        self.apply_time_button.clicked.connect(self._apply_time_selection)
-        mode_layout.addWidget(self.apply_time_button)
         self.time_status_label = QLabel()
         mode_layout.addWidget(self.time_status_label, 1)
         controls_layout.addLayout(mode_layout)
@@ -286,6 +283,12 @@ class DashboardPage(QWidget):
             self.timestamps,
             self.start_time_input,
             self.end_time_input,
+        )
+        self.start_time_input.dateTimeChanged.connect(
+            self._apply_time_selection
+        )
+        self.end_time_input.dateTimeChanged.connect(
+            self._apply_time_selection
         )
         self._update_mode_controls()
         self.mode_selector.currentTextChanged.connect(self._mode_changed)
@@ -398,7 +401,6 @@ class DashboardPage(QWidget):
             self.start_time_input,
             self.end_label,
             self.end_time_input,
-            self.apply_time_button,
         ):
             widget.setVisible(average)
 

@@ -79,11 +79,6 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
         page.duration_input.setValue(4)
 
         page.play_button.click()
-        self.assertIn("Apply time", page.status_label.text())
-        self.assertFalse(page.timer.isActive())
-
-        page.apply_time_button.click()
-        page.play_button.click()
 
         self.assertEqual(page.chart.radial_maximum, 1000)
         self.assertEqual(page.chart.axes.get_rmax(), 1000)
@@ -133,12 +128,12 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
             "2025-01-01 00:00:00",
         )
 
-        page.apply_time_button.click()
+        page.play_button.click()
 
         self.assertIn("Start time must be earlier", page.status_label.text())
         self.assertFalse(page.timer.isActive())
 
-    def test_applied_range_is_used_for_playback(self):
+    def test_current_range_is_used_for_playback(self):
         page = self.make_page()
         self.set_range(
             page,
@@ -146,10 +141,9 @@ class TestTemperaturePlaybackPage(unittest.TestCase):
             "2025-01-01 00:10:00",
         )
 
-        page.apply_time_button.click()
-
+        selected_range = page._selected_range()
         self.assertEqual(
-            page.confirmed_time_range,
+            selected_range,
             (
                 pd.Timestamp("2025-01-01 00:05:00", tz="UTC"),
                 pd.Timestamp("2025-01-01 00:10:00", tz="UTC"),

@@ -106,14 +106,12 @@ class TemperaturePlaybackPage(QWidget):
         playback_controls = QHBoxLayout()
         playback_controls.addStretch()
         self.play_button = QPushButton("Play")
-        self.apply_time_button = QPushButton("Apply time")
         self.pause_button = QPushButton("Pause")
         self.restart_button = QPushButton("Restart")
         self.export_button = QPushButton("Download MP4")
         self.pause_button.setProperty("variant", "secondary")
         self.restart_button.setProperty("variant", "secondary")
         self.export_button.setProperty("variant", "secondary")
-        playback_controls.addWidget(self.apply_time_button)
         playback_controls.addWidget(self.play_button)
         playback_controls.addWidget(self.pause_button)
         playback_controls.addWidget(self.restart_button)
@@ -130,19 +128,10 @@ class TemperaturePlaybackPage(QWidget):
         self.pause_button.clicked.connect(self._pause)
         self.restart_button.clicked.connect(self._restart)
         self.export_button.clicked.connect(self._export_mp4)
-        self.apply_time_button.clicked.connect(self._confirm_time_selection)
         configure_time_inputs(
             self.timestamps,
             self.start_time_input,
             self.end_time_input,
-        )
-        self.confirmed_time_range = (
-            (
-                input_timestamp(self.start_time_input),
-                input_timestamp(self.end_time_input),
-            )
-            if not self.timestamps.empty
-            else None
         )
         self._reset_info()
         if not self.timestamps.empty:
@@ -181,44 +170,35 @@ class TemperaturePlaybackPage(QWidget):
         ]
 
     def _time_input_changed(self, *_):
-        self.confirmed_time_range = None
         self._invalidate_playback()
         if not self.timestamps.empty:
-            self._set_status(
-                "Time changed. Press Apply time to confirm the range."
-            )
+            self._set_status("Time changed. Press Play to load the range.")
 
-    def _confirm_time_selection(self):
+    def _selected_range(self):
         if self.timestamps.empty:
-            self._set_status("No timestamped data is available.")
-            return
-
+            return None
         self.start_time_input.interpretText()
         self.end_time_input.interpretText()
         start = input_timestamp(self.start_time_input)
         end = input_timestamp(self.end_time_input)
         if start > end:
-            self.confirmed_time_range = None
+            return None
+        return start, end
+
+    def _collect_selected_data(self):
+        if self.timestamps.empty:
+            self._reset_info()
+            self._set_status("No timestamped data is available.")
+            return None
+
+        selected_range = self._selected_range()
+        if selected_range is None:
+            self._reset_info()
             self._set_status(
                 "Start time must be earlier than or equal to end time."
             )
-            return
-
-        self.confirmed_time_range = (start, end)
-        self._set_status(
-            "Time range applied: "
-            f"{start.strftime('%d/%m/%Y %H:%M')} to "
-            f"{end.strftime('%d/%m/%Y %H:%M')}."
-        )
-
-    def _collect_selected_data(self):
-        if self.confirmed_time_range is None:
-            self._reset_info()
-            self._set_status(
-                "Press Apply time to confirm the range before playback or export."
-            )
             return None
-        start, end = self.confirmed_time_range
+        start, end = selected_range
 
         tags = self._selected_channel_tags()
         if not tags:
@@ -278,7 +258,7 @@ class TemperaturePlaybackPage(QWidget):
         if selection is None:
             return
         selected_positions, tags = selection
-        start, end = self.confirmed_time_range
+        start, end = self._selected_range()
         default_name = (
             f"{self.unit_selector.currentText().replace(' ', '_')}_"
             f"{start:%Y%m%d_%H%M}_{end:%Y%m%d_%H%M}.mp4"
@@ -445,7 +425,6 @@ class TemperaturePlaybackPage(QWidget):
             self.start_time_input,
             self.end_time_input,
             self.duration_input,
-            self.apply_time_button,
             self.play_button,
             self.pause_button,
             self.restart_button,

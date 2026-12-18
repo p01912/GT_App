@@ -307,7 +307,6 @@ class TestDashboard(unittest.TestCase):
     def set_average_range(self, page, start, end):
         page.start_time_input.setDateTime(as_qdatetime(pd.Timestamp(start)))
         page.end_time_input.setDateTime(as_qdatetime(pd.Timestamp(end)))
-        page.apply_time_button.click()
 
     def test_average_range_applies_to_unfrozen_panes_only(self):
         page = self.make_page(self.sample_data())
